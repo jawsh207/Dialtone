@@ -1,6 +1,8 @@
 package app.dialtone.phone.widget
 
+import android.Manifest
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,6 +25,8 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -40,40 +44,66 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.dialtone.phone.R
+import app.dialtone.phone.data.ContactsRepository
 import app.dialtone.phone.data.VoicemailRepository
-import app.dialtone.phone.telecom.CallerLookup
 import app.dialtone.phone.util.formatDuration
 import app.dialtone.phone.util.formatNumber
 import app.dialtone.phone.util.formatShortDate
+import app.dialtone.phone.util.hasPermission
+import app.dialtone.phone.util.numberKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Voicemail widget: how many messages are new, and the newest one's caller, time and the start
- * of its transcript. Tapping it opens the Voicemail tab.
+ * Voicemail widget: your voicemail inbox, the same messages as the Voicemail tab, newest first.
+ * Each row shows the caller, when they called, how long the message is and the start of its
+ * transcript; new ones are bold with a dot. Tapping a message opens it in the Voicemail tab;
+ * tapping the header opens the tab.
  *
- * It reads the same voicemail store as the Voicemail tab (so duplicates from a carrier app are
- * merged the same way) and uses whatever transcript the tab would show: the carrier's or the one
- * from your speech-to-text app. At its smallest size it drops the transcript.
+ * It reads the same voicemail store as the tab (so duplicates from a carrier app are merged the
+ * same way) and shows whatever transcript the tab would. Shrunk to one row high, it shows just
+ * the count and the newest caller.
+ *
+ * The widget picker shows a preview with made-up messages ([providePreview]).
  */
 class VoicemailWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Responsive(setOf(SMALL, LARGE))
+    override val previewSizeMode = SizeMode.Responsive(setOf(SMALL, LARGE))
 
-    private class Newest(val caller: String, val time: String, val text: String)
-    private class State(val unread: Int, val newest: Newest?)
+    class Message(
+        val id: Long,
+        val caller: String,
+        val photo: Bitmap?,
+        val detail: String,
+        val transcript: String?,
+        val unread: Boolean,
+    )
+
+    class State(val messages: List<Message>) {
+        val unread get() = messages.count { it.unread }
+    }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            GlanceTheme { Content() }
+            GlanceTheme {
+                val tick by Widgets.tick.collectAsState()
+                val state by produceState<State?>(null, tick) { value = load(context) }
+                Body(state, preview = false)
+            }
         }
     }
 
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent {
+            GlanceTheme { Body(State(WidgetPreviews.voicemails()), preview = true) }
+        }
+    }
+
+    /** [preview]: drawn for the widget picker, so nothing is tappable. */
     @Composable
-    private fun Content() {
+    private fun Body(state: State?, preview: Boolean) {
         val context = LocalContext.current
-        val tick by Widgets.tick.collectAsState()
-        val state by produceState<State?>(null, tick) { value = load(context) }
         val roomy = LocalSize.current.height >= LARGE.height
         Column(
             modifier = GlanceModifier
@@ -81,43 +111,43 @@ class VoicemailWidget : GlanceAppWidget() {
                 .appWidgetBackground()
                 .cornerRadius(24.dp)
                 .background(GlanceTheme.colors.widgetBackground)
-                .padding(horizontal = 16.dp, vertical = WidgetPadding)
-                .clickable(actionStartActivity(WidgetUi.openVoicemail(context))),
+                .padding(horizontal = 12.dp, vertical = WidgetPadding),
             verticalAlignment = if (roomy) Alignment.Top else Alignment.CenterVertically,
         ) {
             val s = state ?: return@Column
-            Header(s.unread)
-            val newest = s.newest
-            if (newest == null) {
-                Spacer(GlanceModifier.height(6.dp))
-                Text("No voicemail", style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp))
-                return@Column
-            }
-            Spacer(GlanceModifier.height(if (roomy) 10.dp else 4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth()) {
-                Text(
-                    newest.caller,
-                    maxLines = 1,
-                    style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                    modifier = GlanceModifier.defaultWeight(),
-                )
-                Spacer(GlanceModifier.width(8.dp))
-                Text(newest.time, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
-            }
-            if (roomy) {
-                Spacer(GlanceModifier.height(4.dp))
-                Text(
-                    newest.text,
-                    maxLines = 3,
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp),
-                )
+            val openTab = if (preview) GlanceModifier else GlanceModifier.clickable(actionStartActivity(WidgetUi.openVoicemail(context)))
+            Header(s.unread, openTab)
+            when {
+                s.messages.isEmpty() -> {
+                    Spacer(GlanceModifier.height(8.dp))
+                    Text(
+                        "No voicemail",
+                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp),
+                        modifier = GlanceModifier.padding(horizontal = 4.dp).then(openTab),
+                    )
+                }
+                !roomy -> {
+                    val newest = s.messages.first()
+                    Text(
+                        "${newest.caller} · ${newest.detail}",
+                        maxLines = 1,
+                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp),
+                        modifier = GlanceModifier.padding(start = 32.dp, top = 2.dp).then(openTab),
+                    )
+                }
+                else -> {
+                    Spacer(GlanceModifier.height(6.dp))
+                    LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+                        items(s.messages, itemId = { it.id }) { m -> MessageRow(m, preview) }
+                    }
+                }
             }
         }
     }
 
     @Composable
-    private fun Header(unread: Int) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = GlanceModifier.fillMaxWidth()) {
+    private fun Header(unread: Int, modifier: GlanceModifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             Image(
                 provider = ImageProvider(R.drawable.ic_stat_voicemail),
                 contentDescription = null,
@@ -147,23 +177,81 @@ class VoicemailWidget : GlanceAppWidget() {
         }
     }
 
-    private suspend fun load(context: Context): State = withContext(Dispatchers.IO) {
-        val all = VoicemailRepository(context).load()
-        val newest = all.firstOrNull()?.let { vm ->
-            val caller = when {
-                vm.number.isBlank() -> "Unknown caller"
-                else -> CallerLookup.lookup(context, vm.number).name ?: formatNumber(vm.number)
+    @Composable
+    private fun MessageRow(m: Message, preview: Boolean) {
+        val context = LocalContext.current
+        val tap = if (preview) GlanceModifier else GlanceModifier.clickable(actionStartActivity(WidgetUi.openVoicemail(context, m.id)))
+        // A card per message, like the tab's list, with a small gap between them.
+        Column(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 3.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .cornerRadius(16.dp)
+                    .background(GlanceTheme.colors.surface)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .then(tap),
+            ) {
+                WidgetAvatar(m.caller, m.photo, AVATAR.dp)
+                Spacer(GlanceModifier.width(10.dp))
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text(
+                        m.caller,
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = GlanceTheme.colors.onSurface,
+                            fontSize = 14.sp,
+                            fontWeight = if (m.unread) FontWeight.Bold else FontWeight.Normal,
+                        ),
+                    )
+                    Text(m.detail, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
+                    m.transcript?.let {
+                        Text(it, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp))
+                    }
+                }
+                if (m.unread) {
+                    Spacer(GlanceModifier.width(8.dp))
+                    Box(GlanceModifier.size(8.dp).cornerRadius(4.dp).background(GlanceTheme.colors.primary)) {}
+                }
             }
-            val text = vm.transcription?.trim()?.takeIf { it.isNotEmpty() }
-                ?: "No transcript · ${formatDuration(vm.durationSec)}"
-            Newest(caller, formatShortDate(context, vm.date), text)
         }
-        State(all.count { !it.isRead }, newest)
+    }
+
+    private suspend fun load(context: Context): State = withContext(Dispatchers.IO) {
+        val all = VoicemailRepository(context).load().take(MAX_MESSAGES)
+        // Names and photos as the tab shows them: from your contacts, by number.
+        val contacts = if (context.hasPermission(Manifest.permission.READ_CONTACTS)) {
+            ContactsRepository(context).load()
+                .flatMap { c -> c.numbers.map { numberKey(it.number) to c } }
+                .filter { it.first.isNotEmpty() }
+                .toMap()
+        } else {
+            emptyMap()
+        }
+        val px = WidgetUi.dpToPx(context, AVATAR.dp)
+        val photos = HashMap<String, Bitmap?>() // one bitmap per person, however many messages
+        State(
+            all.map { vm ->
+                val contact = contacts[numberKey(vm.number)]
+                Message(
+                    id = vm.id,
+                    caller = contact?.name ?: if (vm.number.isBlank()) "Unknown" else formatNumber(vm.number),
+                    photo = contact?.photoUri?.let { uri -> photos.getOrPut(uri) { WidgetUi.loadPhoto(context, uri, px) } },
+                    detail = "${formatShortDate(context, vm.date)} • ${formatDuration(vm.durationSec)}",
+                    transcript = vm.transcription?.trim()?.takeIf { it.isNotEmpty() },
+                    unread = !vm.isRead,
+                )
+            },
+        )
     }
 
     private companion object {
         val SMALL = DpSize(180.dp, 48.dp)
         val LARGE = DpSize(180.dp, 110.dp)
+        const val AVATAR = 36
+
+        // Plenty for a home screen; keeps the widget's photos within what a launcher accepts.
+        const val MAX_MESSAGES = 50
     }
 }
 

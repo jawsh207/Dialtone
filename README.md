@@ -30,9 +30,10 @@ Working on the code? See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are 
 - **Notifications** — full-screen incoming calls (Answer / Decline), an ongoing call with Hang up,
   missed calls with Call back / Message, and new voicemail.
 - **Widgets** — **Favorites** (a resizable grid of your favorites; tap to call), **Voicemail**
-  (new-message count plus the newest caller and transcript; tap for the Voicemail tab) and
+  (your inbox as a scrolling list with transcripts; tap a message to open it) and
   **Speed dial** (one contact, picked when you place it; tap to call). They refresh a few
-  seconds after contacts, calls or voicemail change.
+  seconds after contacts, calls or voicemail change, and show sample previews in the widget picker
+  on Android 15+.
 - **App shortcuts** — long-press the icon for Keypad, Voicemail and your three most-called
   favorites (tap to call).
 - **Settings** — visual voicemail per SIM (with mailbox space and Change voicemail PIN), transcription, Send to voicemail, blocked numbers,

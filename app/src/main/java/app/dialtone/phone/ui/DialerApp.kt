@@ -109,6 +109,8 @@ fun DialerApp(
     onPendingConsumed: () -> Unit,
     openVoicemail: Boolean = false,
     onOpenVoicemailConsumed: () -> Unit = {},
+    openVoicemailId: Long? = null,
+    onOpenVoicemailIdConsumed: () -> Unit = {},
     openSettings: Boolean = false,
     onOpenSettingsConsumed: () -> Unit = {},
     openCallLog: Boolean = false,
@@ -329,6 +331,8 @@ fun DialerApp(
                             actions = voicemailActions,
                             contentPadding = padding,
                             onShowSettings = { voicemailSettingsOpen = true },
+                            openId = openVoicemailId,
+                            onOpenIdConsumed = onOpenVoicemailIdConsumed,
                         )
                     }
                 }

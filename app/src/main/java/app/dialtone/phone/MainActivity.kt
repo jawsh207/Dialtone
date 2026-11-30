@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
     private var isDefault by mutableStateOf(false)
     private var pendingNumber by mutableStateOf<String?>(null)
     private var openVoicemail by mutableStateOf(false)
+    private var openVoicemailId by mutableStateOf<Long?>(null)
     private var openCallLog by mutableStateOf(false)
     private var openSettings by mutableStateOf(false)
 
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
         isDefault = Dialer.isDefaultDialer(this)
         pendingNumber = dialNumberFrom(intent)
         openVoicemail = wantsVoicemail(intent)
+        openVoicemailId = voicemailIdFrom(intent)
         openCallLog = intent.getBooleanExtra(MissedCalls.EXTRA_OPEN_CALL_LOG, false)
         openSettings = wantsSettings(intent)
         if (isDefault) requestRuntimePermissions()
@@ -75,6 +77,8 @@ class MainActivity : ComponentActivity() {
                         onPendingConsumed = { pendingNumber = null },
                         openVoicemail = openVoicemail,
                         onOpenVoicemailConsumed = { openVoicemail = false },
+                        openVoicemailId = openVoicemailId,
+                        onOpenVoicemailIdConsumed = { openVoicemailId = null },
                         openCallLog = openCallLog,
                         onOpenCallLogConsumed = { openCallLog = false },
                         openSettings = openSettings,
@@ -99,6 +103,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         pendingNumber = dialNumberFrom(intent)
         if (wantsVoicemail(intent)) openVoicemail = true
+        voicemailIdFrom(intent)?.let { openVoicemailId = it }
         if (intent.getBooleanExtra(MissedCalls.EXTRA_OPEN_CALL_LOG, false)) openCallLog = true
         if (wantsSettings(intent)) openSettings = true
     }
@@ -106,6 +111,9 @@ class MainActivity : ComponentActivity() {
     private fun wantsVoicemail(intent: Intent?): Boolean =
         intent?.action == WidgetUi.ACTION_OPEN_VOICEMAIL ||
             intent?.getBooleanExtra(VoicemailNotifier.EXTRA_OPEN_VOICEMAIL, false) == true
+
+    private fun voicemailIdFrom(intent: Intent?): Long? =
+        intent?.getLongExtra(WidgetUi.EXTRA_VOICEMAIL_ID, -1L)?.takeIf { it >= 0 }
 
     private fun wantsSettings(intent: Intent?): Boolean =
         intent?.action == TelecomManager.ACTION_SHOW_CALL_SETTINGS ||

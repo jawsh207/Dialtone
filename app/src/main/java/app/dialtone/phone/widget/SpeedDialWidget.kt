@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -47,17 +48,25 @@ import kotlinx.coroutines.withContext
  * and photo are re-read from the contact every time it's drawn, so edits show up; if the contact
  * is deleted the widget keeps the name and number it was set up with and still calls it.
  *
- * Unlike the other widgets it has no background of its own, like an app icon.
+ * Unlike the other widgets it has no background of its own, like an app icon. The widget picker
+ * shows a preview with a made-up person ([providePreview]).
  */
 class SpeedDialWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Exact
 
-    private class Shown(val name: String, val number: String, val photo: Bitmap?)
+    class Shown(val name: String, val number: String, val photo: Bitmap?)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             GlanceTheme { Content() }
+        }
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent {
+            // The picker draws previews on its own light or dark sheet, not the wallpaper.
+            GlanceTheme { Face(WidgetPreviews.speedDial(), 48.dp, GlanceModifier, GlanceTheme.colors.onSurface) }
         }
     }
 
@@ -72,7 +81,7 @@ class SpeedDialWidget : GlanceAppWidget() {
         val tick by Widgets.tick.collectAsState()
         val size = LocalSize.current
         // Room for the name under the face; the rest goes to the face (48–72dp).
-        val avatar = (minOf(size.width.value, size.height.value - 24f)).coerceIn(40f, 72f).dp
+        val avatar = (minOf(size.width.value, size.height.value - 24f)).coerceIn(40f, AVATAR_MAX).dp
         val shown by produceState<Shown?>(null, tick, avatar) {
             value = load(context, appWidgetId, WidgetUi.dpToPx(context, avatar))
         }
@@ -85,24 +94,34 @@ class SpeedDialWidget : GlanceAppWidget() {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        Face(s, avatar, GlanceModifier.clickable(actionStartActivity(tap)), ColorProvider(Color.White))
+    }
+
+    /** The face and first name; [modifier] carries the tap (none in the picker preview). */
+    @Composable
+    private fun Face(s: Shown?, avatar: Dp, modifier: GlanceModifier, labelColor: ColorProvider) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = GlanceModifier.fillMaxSize().padding(2.dp).clickable(actionStartActivity(tap)),
+            modifier = GlanceModifier.fillMaxSize().padding(2.dp).then(modifier),
         ) {
             WidgetAvatar(s?.name ?: "+", s?.photo, avatar)
             Spacer(GlanceModifier.height(4.dp))
             Text(
                 s?.name?.substringBefore(' ') ?: "Choose",
                 maxLines = 1,
-                // Over the wallpaper, like app icon labels.
+                // On the home screen: white over the wallpaper, like app icon labels.
                 style = TextStyle(
-                    color = ColorProvider(Color.White),
+                    color = labelColor,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
                 ),
             )
         }
+    }
+
+    private companion object {
+        const val AVATAR_MAX = 72f
     }
 
     private suspend fun load(context: Context, appWidgetId: Int, px: Int): Shown? = withContext(Dispatchers.IO) {

@@ -8,6 +8,7 @@ import app.dialtone.phone.telecom.MissedCalls
 import app.dialtone.phone.transcription.Transcription
 import app.dialtone.phone.voicemail.VoicemailNotifier
 import app.dialtone.phone.vvm.DialtoneVoicemail
+import app.dialtone.phone.widget.WidgetPreviews
 import app.dialtone.phone.widget.Widgets
 
 /**
@@ -15,8 +16,8 @@ import app.dialtone.phone.widget.Widgets
  * receiver. Dialtone is often started with no screen at all (an incoming call, a visual
  * voicemail text from the carrier, a scheduled job), so everything those need is set up here:
  * the visual voicemail engine, the call, missed-call and voicemail notification channels, the
- * transcription job and the widget refresh job, plus a one-time repair of voicemail copies from
- * older versions.
+ * transcription job, the widget refresh job and the widget picker previews, plus a one-time
+ * repair of voicemail copies from older versions.
  */
 class DialtoneApplication : Application() {
     override fun onCreate() {
@@ -39,6 +40,7 @@ class DialtoneApplication : Application() {
             Transcription.schedule(this)
             // Content-trigger jobs don't survive a reboot or force-stop either.
             Widgets.schedule(this)
+            WidgetPreviews.publishAsync(this)
         }.start()
     }
 }

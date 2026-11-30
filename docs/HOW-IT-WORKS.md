@@ -33,6 +33,7 @@ due), and `DialtoneApplication.kt` gets everything ready for that before anythin
 | The screen during a call | `incall/InCallScreen.kt` |
 | Colours, font and shapes | `ui/theme/Theme.kt` |
 | **Home screen widgets**: Favorites, Voicemail, Speed dial | `widget/FavoritesWidget.kt`, `widget/VoicemailWidget.kt`, `widget/SpeedDialWidget.kt` |
+| Widget previews in the launcher's widget picker | `widget/WidgetPreviews.kt` |
 | The Speed dial widget's contact picker | `widget/SpeedDialConfigActivity.kt` |
 | **Long-press menu** on the app icon (Keypad, Voicemail, favorites) | `res/xml/shortcuts.xml`, `shortcuts/AppShortcuts.kt` |
 
@@ -167,12 +168,17 @@ Dialtone has three home screen widgets (long-press the home screen â€º Widgets â
 
 - **Favorites:** your favorite contacts as a grid of faces, in the same order as on Home. Tap a
   face to call that person's first number. Make it wider for more columns.
-- **Voicemail:** how many messages are new, and the newest one's caller, time and the start of
-  its transcript. Tap it to open the Voicemail tab. Shrunk to one row, it leaves out the
-  transcript.
+- **Voicemail:** your voicemail inbox, the same messages as the Voicemail tab, newest first:
+  caller, time, length and the start of the transcript, with new ones in bold. It scrolls. Tap a
+  message to open it in the Voicemail tab (expanded and marked as heard); tap the header to open
+  the tab. Shrunk to one row, it shows just how many are new and the newest caller.
 - **Speed dial:** one person. When you place it, Dialtone asks who (and which number, if they
   have more than one); tap it to call them. On Android 12 and later, long-press it and choose
   reconfigure to pick someone else.
+
+On Android 15 and later, the widget picker shows each widget filled in with made-up people and
+messages, so you can see what it looks like before placing it (`widget/WidgetPreviews.kt`).
+Dialtone sends these previews when a new version first starts.
 
 Long-pressing Dialtone's app icon offers **Keypad**, **Voicemail**, and up to three favorites:
 the ones you call most, with recent calls counting more (`data/FavoriteRanking.kt`). Tap a

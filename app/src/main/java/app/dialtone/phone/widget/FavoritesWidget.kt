@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -48,28 +49,42 @@ import kotlinx.coroutines.withContext
  * Same people and order as the Favorites row on Home (alphabetical, so faces stay where you
  * expect them), calling their first number as Home does. The number of columns (up to five)
  * follows the widget's width; rows scroll when there are more favorites than fit.
+ *
+ * The widget picker shows a preview with made-up people ([providePreview]).
  */
 class FavoritesWidget : GlanceAppWidget() {
 
     // Exact: the launcher tells us the real size, so the column count can follow it.
     override val sizeMode = SizeMode.Exact
 
-    private class Favorite(val id: Long, val name: String, val number: String, val photo: Bitmap?)
+    // The picker can't use Exact; offer it the default 3×2 shape and a wider one.
+    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(180.dp, 110.dp), DpSize(270.dp, 180.dp)))
+
+    class Favorite(val id: Long, val name: String, val number: String, val photo: Bitmap?)
 
     /** What the widget shows; [needsSetup] when Dialtone can't read contacts yet. */
-    private class State(val favorites: List<Favorite>, val needsSetup: Boolean)
+    class State(val favorites: List<Favorite>, val needsSetup: Boolean)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
-            GlanceTheme { Content() }
+            GlanceTheme {
+                val tick by Widgets.tick.collectAsState()
+                val state by produceState<State?>(null, tick) { value = load(context, tick) }
+                Body(state, preview = false)
+            }
         }
     }
 
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent {
+            GlanceTheme { Body(State(WidgetPreviews.favorites(), needsSetup = false), preview = true) }
+        }
+    }
+
+    /** [preview]: drawn for the widget picker, so nothing is tappable. */
     @Composable
-    private fun Content() {
+    private fun Body(state: State?, preview: Boolean) {
         val context = LocalContext.current
-        val tick by Widgets.tick.collectAsState()
-        val state by produceState<State?>(null, tick) { value = load(context, tick) }
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -83,13 +98,13 @@ class FavoritesWidget : GlanceAppWidget() {
             when {
                 s.needsSetup -> Message("Open Dialtone to finish setup", WidgetUi.openApp(context))
                 s.favorites.isEmpty() -> Message("No favorites yet.\nTap to add some in Dialtone.", WidgetUi.openApp(context))
-                else -> Grid(s.favorites)
+                else -> Grid(s.favorites, preview)
             }
         }
     }
 
     @Composable
-    private fun Grid(favorites: List<Favorite>) {
+    private fun Grid(favorites: List<Favorite>, preview: Boolean) {
         val context = LocalContext.current
         val width = LocalSize.current.width - WidgetPadding * 2
         // Glance's grid only has layouts for 1–5 columns; more fails the whole widget ("Can't
@@ -102,7 +117,10 @@ class FavoritesWidget : GlanceAppWidget() {
                     modifier = GlanceModifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
-                        .clickable(actionStartActivity(WidgetUi.quickCall(context, fav.number))),
+                        .then(
+                            if (preview) GlanceModifier
+                            else GlanceModifier.clickable(actionStartActivity(WidgetUi.quickCall(context, fav.number))),
+                        ),
                 ) {
                     WidgetAvatar(fav.name, fav.photo, AVATAR.dp)
                     Spacer(GlanceModifier.height(4.dp))

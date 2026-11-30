@@ -48,8 +48,18 @@ object WidgetUi {
     fun openApp(context: Context): Intent =
         Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** With [ACTION_OPEN_VOICEMAIL]: the message to open expanded. */
+    const val EXTRA_VOICEMAIL_ID = "app.dialtone.phone.extra.VOICEMAIL_ID"
+
     fun openVoicemail(context: Context): Intent =
         openApp(context).setAction(ACTION_OPEN_VOICEMAIL)
+
+    /** Opens the Voicemail tab with message [id] expanded. */
+    fun openVoicemail(context: Context, id: Long): Intent =
+        openVoicemail(context)
+            .putExtra(EXTRA_VOICEMAIL_ID, id)
+            // Extras don't make intents distinct; this keeps each row's tap its own.
+            .setIdentifier("voicemail-$id")
 
     fun quickCall(context: Context, number: String): Intent =
         Intent(ACTION_QUICK_CALL, Uri.fromParts("tel", number, null), context, QuickCallActivity::class.java)

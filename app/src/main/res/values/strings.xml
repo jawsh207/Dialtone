@@ -11,7 +11,7 @@
     <string name="widget_favorites">Favorites</string>
     <string name="widget_favorites_description">Your favorite contacts. Tap one to call.</string>
     <string name="widget_voicemail">Voicemail</string>
-    <string name="widget_voicemail_description">New voicemail and the latest transcript.</string>
+    <string name="widget_voicemail_description">Your voicemail inbox, with transcripts. Tap a message to open it.</string>
     <string name="widget_speed_dial">Speed dial</string>
     <string name="widget_speed_dial_description">One contact. Tap to call.</string>
 </resources>

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -107,6 +108,9 @@ fun VoicemailScreen(
     actions: VoicemailActions,
     contentPadding: PaddingValues,
     onShowSettings: () -> Unit,
+    /** A message to open (expanded, marked read, scrolled to): set by a Voicemail widget tap. */
+    openId: Long? = null,
+    onOpenIdConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val player = remember { VoicemailPlayer(context) }
@@ -156,6 +160,23 @@ fun VoicemailScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    LaunchedEffect(openId, voicemails) {
+        val id = openId ?: return@LaunchedEffect
+        val list = voicemails ?: return@LaunchedEffect // wait for the list to load
+        // The widget may hold the id of a carrier app's duplicate copy.
+        val index = list.indexOfFirst { it.id == id || id in it.duplicateIds }
+        if (index >= 0) {
+            val vm = list[index]
+            expandedId = vm.id
+            actions.onMarkRead(vm)
+            // Rows sit after the header and, when shown, the status banner.
+            val leading = 1 + if (statusBannerFor(accounts, health) != null) 1 else 0
+            listState.animateScrollToItem(leading + index)
+        }
+        onOpenIdConsumed()
+    }
+
     if (voicemails == null) {
         Box(Modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
             LoadingIndicator()
@@ -164,6 +185,7 @@ fun VoicemailScreen(
     }
 
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 16.dp,
