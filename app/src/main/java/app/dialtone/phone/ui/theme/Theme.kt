@@ -10,6 +10,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
@@ -45,9 +46,16 @@ fun Typography.withFontFamily(family: FontFamily): Typography = copy(
 )
 
 /**
- * Same theme as the Contacts app. Colour roles: pages use background/surface
- * (surfaceContainerLow), the bottom bar keeps its default surfaceContainer, cards use
- * surfaceBright, search bars use surfaceContainerHighest.
+ * The search bar colour: white in light mode, like the system Settings app's search bar. In dark
+ * mode the matching role is the darkest surface and sinks into the page, so it stays a step lighter.
+ */
+val ColorScheme.searchBar: Color
+    @Composable get() = if (isSystemInDarkTheme()) surfaceContainerHighest else surfaceContainerLowest
+
+/**
+ * Same theme as the Contacts app. Colour roles match the system Settings app, so cards stand out
+ * the same way: pages use background/surface (surfaceContainer, as does the bottom bar, which
+ * blends into them), cards use surfaceBright, search bars use [searchBar].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -62,8 +70,8 @@ fun ContactsMatchTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Com
         else -> lightColorScheme()
     }
     val colorScheme = wallpaper.copy(
-        background = wallpaper.surfaceContainerLow,
-        surface = wallpaper.surfaceContainerLow,
+        background = wallpaper.surfaceContainer,
+        surface = wallpaper.surfaceContainer,
     )
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
