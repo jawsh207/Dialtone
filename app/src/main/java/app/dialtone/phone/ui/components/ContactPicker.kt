@@ -1,5 +1,6 @@
 package app.dialtone.phone.ui.components
 
+import app.dialtone.phone.ui.theme.searchBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,7 +62,7 @@ fun ContactPickerSheet(
         )
         Surface(
             shape = CircleShape,
-            color = scheme.surfaceContainerHighest,
+            color = scheme.searchBar,
             modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(52.dp),
         ) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,6 @@
 package app.dialtone.phone.ui
 
+import app.dialtone.phone.ui.theme.searchBar
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.activity.compose.BackHandler
@@ -373,7 +374,7 @@ private fun SearchBarPill(
     Surface(
         onClick = { if (query == null) onActiveChange(true) },
         shape = CircleShape,
-        color = scheme.surfaceContainerHighest,
+        color = scheme.searchBar,
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth()
