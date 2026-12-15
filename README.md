@@ -4,6 +4,7 @@ An Android phone app built with Jetpack Compose and **Material 3 Expressive**, s
 modern Pixel dialer: dynamic color, shape-morphing buttons, expressive avatar shapes, grouped
 "segmented" lists, wavy progress, and expressive motion throughout.
 
+
 ## Screenshots
 
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Home with favorites and recent calls"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="Keypad with matching contacts"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Contacts">
