@@ -157,9 +157,13 @@ add_call +12025550164 1 3100 720
 add_call +12025550179 2 4400 85
 add_call +12025550135 1 5900 240
 
-# One voicemail: number, minutes ago, seconds long, transcript.
+# One voicemail: number, minutes ago, seconds long, transcript. Android only lets the voicemail
+# app itself add voicemails, so they go straight into the call log's database (voicemails are
+# calls of type 4 there), which needs root.
+VM_DB=/data/data/com.android.providers.contacts/databases/calllog.db
+adb root > /dev/null 2>&1; sleep 3; adb wait-for-device
 add_voicemail() {
-  adb shell "content insert --uri content://com.android.voicemail/voicemail --bind number:s:$1 --bind date:l:$(( (NOW - $2 * MIN) * 1000 )) --bind duration:i:$3 --bind source_package:s:com.android.shell --bind source_data:s:shot$2 --bind is_read:i:0 --bind has_content:i:0 --bind transcription:s:'$4'" \
+  adb shell "sqlite3 $VM_DB \"INSERT INTO calls (number, date, duration, type, new, is_read, presentation, source_package, source_data, has_content, transcription) VALUES ('$1', $(( (NOW - $2 * MIN) * 1000 )), $3, 4, 1, 0, 1, 'com.android.shell', 'shot$2', 0, '$4');\"" \
     || echo "::warning::Couldn't add a voicemail."
 }
 add_voicemail +12025550117 46 18 "Hey, it is Sam. Running about ten minutes late, save me a seat. See you soon."
@@ -192,7 +196,7 @@ fi
 if tap Voicemail; then
   sleep 4
   shot voicemail
-  if tap containing "running about ten minutes"; then
+  if tap containing "ten minutes late"; then
     sleep 3
     shot voicemail-open
     adb shell input keyevent KEYCODE_BACK
