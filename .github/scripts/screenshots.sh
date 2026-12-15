@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Store screenshots of Dialtone, run on an emulator by .github/workflows/screenshots.yml:
-#   bash .github/scripts/screenshots.sh path/to/app.apk
+#   bash .github/scripts/screenshots.sh path/to/app.apk [path/to/distillery.apk]
 # Makes Dialtone the default phone app, adds made-up contacts, calls and voicemails (all with
-# 555-01xx numbers, which are reserved for fiction), then walks through the main screens and
+# 555-01xx numbers, which are reserved for fiction), makes Distillery the voice input when its
+# APK is given, then walks through the main screens and
 # saves each one as a PNG in $RUNNER_TEMP/shots. The emulator's own phone network places the
 # incoming call. Steps that don't work are skipped with a warning.
 set -u
@@ -114,6 +115,13 @@ grant_all() {
 PKG=app.dialtone.phone
 
 adb install "$APK" || { echo "::error::Couldn't install the APK."; exit 1; }
+# Distillery as the phone's voice input, which Settings › Transcription names. Its release is
+# built for ARM; the emulator runs it through its ARM translation.
+if [ -n "${2:-}" ] && adb install "$2"; then
+  adb shell settings put secure voice_recognition_service app.distillery.stt/.service.DistilleryRecognitionService
+else
+  echo "::warning title=Screenshots::Couldn't install Distillery; Settings will name the emulator's voice input."
+fi
 grant_all "$PKG"
 # Incoming calls show full screen only with this, which a person grants once in Settings.
 adb shell appops set "$PKG" USE_FULL_SCREEN_INTENT allow

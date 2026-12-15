@@ -48,6 +48,14 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "$BT/apksigner" sign --ks "$KS" --ks-pass pass:shots1 --out "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/unsigned.apk"
 
+      # The voice input Dialtone's transcription setting names: Distillery, as on a real phone.
+      - name: Get Distillery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo jawsh207/Distillery --pattern 'Distillery-*.apk' --dir "$RUNNER_TEMP/distillery"
+          cp "$RUNNER_TEMP"/distillery/Distillery-*.apk "$RUNNER_TEMP/distillery.apk"
+
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -61,7 +69,7 @@ jobs:
           target: google_apis
           profile: pixel_7
           disable-animations: true
-          script: bash .github/scripts/screenshots.sh "$RUNNER_TEMP/app.apk"
+          script: bash .github/scripts/screenshots.sh "$RUNNER_TEMP/app.apk" "$RUNNER_TEMP/distillery.apk"
 
       - name: Push them to the screenshots branch
         run: |

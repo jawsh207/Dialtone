@@ -227,4 +227,4 @@ Actions (`.github/workflows/zapstore-publish.yml`, with `.github/zapstore/`), an
 `zapstore.yaml` is the store listing. See the README's Zapstore section.
 The store pictures are taken by the **Screenshots** button under Actions
 (`.github/workflows/screenshots.yml`, which runs `.github/scripts/screenshots.sh` on an emulator
-with made-up contacts, calls and voicemails) and kept in `fastlane/metadata/android/en-US/images/`.
+with made-up contacts, calls and voicemails, and Distillery as the voice input) and kept in `fastlane/metadata/android/en-US/images/`.
