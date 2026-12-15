@@ -4,6 +4,16 @@ An Android phone app built with Jetpack Compose and **Material 3 Expressive**, s
 modern Pixel dialer: dynamic color, shape-morphing buttons, expressive avatar shapes, grouped
 "segmented" lists, wavy progress, and expressive motion throughout.
 
+## Screenshots
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Home with favorites and recent calls"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="Keypad with matching contacts"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Contacts">
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Visual voicemail inbox with transcripts"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="200" alt="A voicemail opened"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="200" alt="Incoming call">
+
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="200" alt="In-call screen"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="200" alt="Settings"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" width="200" alt="Home in dark theme">
+
+Taken on an emulator by the Screenshots workflow (`.github/workflows/screenshots.yml`).
+
 ## What's in it
 
 New here? [How Dialtone works](docs/HOW-IT-WORKS.md) is a plain-language tour of what the
