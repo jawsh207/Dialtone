@@ -1,0 +1,24 @@
+# The Zapstore listing (zapstore.dev). New releases come from this repository's GitHub releases:
+# Zapstore reads each release's notes and its signed Dialtone-vX.Y.Z.apk. The icon and name come
+# from the APK. See README › Zapstore.
+repository: https://github.com/jawsh207/Dialtone
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+match: '^Dialtone-v[0-9]+\.[0-9]+\.[0-9]+\.apk$'
+
+summary: A phone app in Material 3 Expressive, with visual voicemail and widgets
+description: |
+  A phone app for Android 10 and up, in your wallpaper's colours, with no Google services.
+
+  - **Home**: recent calls with filters (All, Missed, Dialed, Contacts, Unknown), favorites
+    and back-to-back calls grouped into one row.
+  - **Keypad** with T9 matching, suggested contacts, touch tones and haptics.
+  - **Contacts** with an A–Z quick-scroll list and favorites.
+  - **Visual voicemail** built in: inbox, carrier transcripts or your own speech-to-text app's,
+    playback, save and share.
+  - **In-call screen** over the lock screen: mute, keypad, speaker and Bluetooth, hold, call
+    waiting, swap and merge.
+  - **Send to voicemail** and blocked numbers, quick text replies, dual SIM.
+  - **Widgets**: favorites, voicemail and speed dial, plus app shortcuts.
+license: Apache-2.0
+website: https://github.com/jawsh207/Dialtone
+tags: [phone, dialer, voicemail, contacts, material-you]

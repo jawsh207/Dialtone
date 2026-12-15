@@ -222,3 +222,6 @@ spotting duplicate voicemails, grouping the call log, the call log filters and w
 go in the long-press menu. If a test fails,
 no app is built. Then it produces a signed test build. A release is made by adding release
 notes or using the **Build release** button under Actions. See the README for details.
+Releases reach Zapstore, the Nostr app store, through the **Zapstore publish** button under
+Actions (`.github/workflows/zapstore-publish.yml`, with `.github/zapstore/`), and
+`zapstore.yaml` is the store listing. See the README's Zapstore section.
