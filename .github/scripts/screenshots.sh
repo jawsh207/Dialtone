@@ -3,8 +3,8 @@
 #   bash .github/scripts/screenshots.sh path/to/app.apk
 # Makes Dialtone the default phone app, adds made-up contacts, calls and voicemails (all with
 # 555-01xx numbers, which are reserved for fiction), then walks through the main screens and
-# saves each one as a PNG in $RUNNER_TEMP/shots. The emulator's own phone network answers the
-# outgoing call for the in-call picture. Steps that don't work are skipped with a warning.
+# saves each one as a PNG in $RUNNER_TEMP/shots. The emulator's own phone network places the
+# incoming call. Steps that don't work are skipped with a warning.
 set -u
 APK=$1
 OUT=${RUNNER_TEMP:-/tmp}/shots
@@ -12,28 +12,65 @@ mkdir -p "$OUT"
 DUMP=/sdcard/ui.xml
 N=0
 
-# Prints the centre of the first on-screen element whose text or description is exactly $1 (or,
-# with "containing TEXT", whose text contains TEXT), as "x y".
+# Prints the centre of an on-screen element as "x y". Ways to name it:
+#   find_node TEXT                    text or description is exactly TEXT (the first one)
+#   find_node containing TEXT         text contains TEXT
+#   find_node last TEXT               the last element that is exactly TEXT
+#   find_node below ANCHOR TEXT       the first TEXT lower on screen than ANCHOR
+# A screen that is still animating can make the dump fail, so it tries three times.
 find_node() {
-  adb shell uiautomator dump "$DUMP" > /dev/null 2>&1 || return 1
-  adb exec-out cat "$DUMP" > "$OUT/ui.xml" 2> /dev/null || return 1
-  python3 - "$OUT/ui.xml" "$@" <<'PY'
+  local try
+  for try in 1 2 3; do
+    if adb shell uiautomator dump "$DUMP" > /dev/null 2>&1 && adb exec-out cat "$DUMP" > "$OUT/ui.xml" 2> /dev/null; then
+      python3 - "$OUT/ui.xml" "$@" <<'PY' && return 0
 import re, sys, xml.etree.ElementTree as ET
-path, mode = sys.argv[1], sys.argv[2]
+args = sys.argv[2:]
+mode = args[0] if args[0] in ("containing", "last", "below") and len(args) > 1 else "exact"
+if mode != "exact":
+    args = args[1:]
 try:
-    nodes = list(ET.parse(path).iter("node"))
+    nodes = list(ET.parse(sys.argv[1]).iter("node"))
 except ET.ParseError:
     sys.exit(1)
-for n in nodes:
+def box(n):
     m = re.findall(r"\d+", n.get("bounds", ""))
-    if len(m) != 4:
+    return tuple(map(int, m)) if len(m) == 4 else None
+def named(n, t):
+    return t in (n.get("text"), n.get("content-desc"))
+hits = []
+floor = -1
+if mode == "below":
+    anchor = next((box(n) for n in nodes if named(n, args[0]) and box(n)), None)
+    if anchor is None:
+        sys.exit(1)
+    floor, args = anchor[3], args[1:]
+for n in nodes:
+    b = box(n)
+    if not b or b[1] < floor:
         continue
-    x1, y1, x2, y2 = map(int, m)
-    hit = (sys.argv[3] in (n.get("text") or "")) if mode == "containing" else mode in (n.get("text"), n.get("content-desc"))
-    if hit:
-        print((x1 + x2) // 2, (y1 + y2) // 2); sys.exit(0)
-sys.exit(1)
+    if (args[0] in (n.get("text") or "")) if mode == "containing" else named(n, args[0]):
+        hits.append(b)
+if not hits:
+    sys.exit(1)
+x1, y1, x2, y2 = hits[-1] if mode == "last" else hits[0]
+print((x1 + x2) // 2, (y1 + y2) // 2)
 PY
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+# Scrolls down until find_node's arguments are on screen (up to eight swipes).
+scroll_to() {
+  local i
+  for i in 1 2 3 4 5 6 7 8; do
+    find_node "$@" > /dev/null && return 0
+    adb shell input swipe 540 1700 540 900 400
+    sleep 1
+  done
+  echo "::warning title=Screenshots::Couldn't find \"$*\" after scrolling."
+  return 1
 }
 
 # Taps what find_node finds; says so either way.
@@ -76,10 +113,10 @@ grant_all() {
 }
 PKG=app.dialtone.phone
 
-# Root lets the script write the call log and voicemail as the system would.
-adb root > /dev/null 2>&1; sleep 3; adb wait-for-device
 adb install "$APK" || { echo "::error::Couldn't install the APK."; exit 1; }
 grant_all "$PKG"
+# Incoming calls show full screen only with this, which a person grants once in Settings.
+adb shell appops set "$PKG" USE_FULL_SCREEN_INTENT allow
 adb shell cmd role add-role-holder --user 0 android.app.role.DIALER "$PKG" 0 || echo "::warning::Couldn't make Dialtone the default phone app."
 
 NOW=$(adb shell date +%s | tr -d '\r')
@@ -122,11 +159,11 @@ add_call +12025550135 1 5900 240
 
 # One voicemail: number, minutes ago, seconds long, transcript.
 add_voicemail() {
-  adb shell "content insert --uri content://com.android.voicemail/voicemail --bind number:s:$1 --bind date:l:$(( (NOW - $2 * MIN) * 1000 )) --bind duration:i:$3 --bind source_package:s:$PKG --bind source_data:s:shot$2 --bind is_read:i:0 --bind has_content:i:0 --bind transcription:s:'$4'" \
+  adb shell "content insert --uri content://com.android.voicemail/voicemail --bind number:s:$1 --bind date:l:$(( (NOW - $2 * MIN) * 1000 )) --bind duration:i:$3 --bind source_package:s:com.android.shell --bind source_data:s:shot$2 --bind is_read:i:0 --bind has_content:i:0 --bind transcription:s:'$4'" \
     || echo "::warning::Couldn't add a voicemail."
 }
 add_voicemail +12025550117 46 18 "Hey, it is Sam. Running about ten minutes late, save me a seat. See you soon."
-add_voicemail +12025550193 1400 27 "Hi, this is Doctor Hart's office confirming your appointment Thursday at two. Call us back if you need to reschedule."
+add_voicemail +12025550193 1400 27 "Hi, this is the office of Doctor Hart calling to confirm your appointment on Thursday at two. Call us back if you need to change it."
 add_voicemail +12025550101 3000 12 "Hi honey, just calling to say hi. Call me when you get a chance. Love you."
 
 demo_mode
@@ -144,7 +181,8 @@ if tap Keypad; then
 fi
 
 tap Home && sleep 2
-if tap Contacts; then
+# The last "Contacts" on Home is the button; the first is the call log filter.
+if tap last Contacts; then
   sleep 4
   shot contacts
   adb shell input keyevent KEYCODE_BACK
@@ -169,22 +207,21 @@ if tap Settings; then
   sleep 2
 fi
 
-# An outgoing call to Maya; the emulator's network answers it a few seconds later.
-adb shell am start -a android.intent.action.CALL -d tel:+12025550142 > /dev/null
-sleep 6
-shot calling
-adb emu gsm accept 2025550142 > /dev/null 2>&1 || adb emu gsm accept +12025550142 > /dev/null 2>&1
-sleep 8
-shot in-call
-adb emu gsm cancel 2025550142 > /dev/null 2>&1 || adb emu gsm cancel +12025550142 > /dev/null 2>&1
-sleep 4
-
-# An incoming call from Priya.
+# An incoming call from Priya with the screen off, so it rings full screen; then answer it.
+adb shell input keyevent KEYCODE_SLEEP
+sleep 2
 adb emu gsm call 2025550188 > /dev/null 2>&1
-sleep 6
+sleep 8
 shot incoming
+if tap Answer; then
+  sleep 6
+  shot in-call
+fi
 adb emu gsm cancel 2025550188 > /dev/null 2>&1
 sleep 4
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+sleep 2
 
 adb shell cmd uimode night yes
 sleep 3
