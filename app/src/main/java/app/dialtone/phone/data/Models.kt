@@ -1,6 +1,7 @@
 package app.dialtone.phone.data
 
 import android.net.Uri
+import app.dialtone.phone.screening.SpamReason
 
 data class PhoneNumber(val number: String, val label: String)
 
@@ -27,6 +28,8 @@ data class RecentCall(
     val count: Int = 1,
     /** Call log ids of every call in this row (newest first), so Delete removes them all. */
     val ids: List<Long> = listOf(id),
+    /** Set if call screening labelled this call (or one collapsed into this row) as suspected spam. */
+    val suspected: SpamReason? = null,
 )
 
 data class Voicemail(

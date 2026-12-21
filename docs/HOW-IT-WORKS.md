@@ -84,11 +84,41 @@ deletes all its calls). Blocking uses Android's own block list (`screening/Block
 same one as Settings › Blocked numbers: blocked callers are rejected outright and don't reach
 voicemail. Favorites are added with the **+ Add** button and removed by long-pressing them.
 
+## Call screening and suspected spam
+
+Before any call rings, Android asks the default phone app what to do with it
+(`screening/DialtoneScreeningService.kt`). Dialtone checks the caller against your choices in
+Settings › Call screening (saved by `screening/CallScreening.kt`) using a short set of rules
+(`screening/ScreeningRules.kt`):
+
+- **Suspected spam:** the phone network can check whether a caller's number is genuine. If it
+  tells your phone the check failed, Dialtone labels the call "Suspected spam". This needs Android
+  11 or later and a carrier that passes the result on. You can also have it suspect numbers that
+  resemble yours (same area code and next three digits), a trick scammers use to look local; it's
+  off to begin with, because real neighbours match too.
+- **Unknown callers:** people not in your contacts whom you've never called.
+- **Hidden numbers:** callers who withhold their number.
+
+For each kind you choose: ring as normal, show the call without ringing, or send it to voicemail.
+To begin with everything rings, and suspected spam is only labelled.
+
+Your contacts, numbers you've called and emergency numbers are never screened
+(`screening/KnownCallers.kt`), so a scammer faking a contact's number isn't caught. If you call
+an emergency number, screening pauses for two days so they can ring you back
+(`screening/EmergencyCalls.kt`). And if Dialtone can't tell who's calling, the call rings.
+
+The label shows on the incoming call screen, its notification and the call log. Android's call log
+can't store it, so Dialtone remembers which calls it labelled (`screening/SuspectedCalls.kt`). If
+it's wrong, long-press the call and choose **Not spam**: that number always rings from then on
+(`screening/NotSpam.kt`), and you can undo it in Settings.
+
+All of this happens on your phone. Dialtone has no list of spam numbers and looks nothing up online.
+
 ## Send to voicemail
 
 You can put numbers on a **Send to voicemail** list (`screening/SendToVoicemail.kt`). Before
 any call rings, Android asks the default phone app whether to let it through
-(`screening/SendToVoicemailScreeningService.kt`). If the number is on the list, Dialtone
+(`screening/DialtoneScreeningService.kt`). If the number is on the list, Dialtone
 declines it, exactly as if you had tapped Decline, and your carrier then sends the caller to
 voicemail. The call still shows in your call log, but your phone doesn't ring.
 
@@ -197,6 +227,8 @@ Settings (`ui/settings/SettingsScreen.kt`) gathers:
 - **Visual voicemail:** turn it on or off for each SIM, see how full the carrier mailbox is
   (when the carrier reports it), change your voicemail PIN, and check for new messages.
 - **Transcription:** the Transcribe voicemail switch, and a link to choose your voice input.
+- **Call screening:** what to do with suspected spam, unknown callers and hidden numbers, and the
+  numbers you've marked Not spam.
 - **Send to voicemail:** the list, and ways to add to it.
 - **Calls:** links to Android's blocked numbers and calling accounts, and your quick responses.
 - **Troubleshooting:** the voicemail log, which records what the voicemail engine,
@@ -218,7 +250,7 @@ It deliberately has no microphone permission of its own, so it can't record anyt
 
 GitHub builds Dialtone automatically. Every change first runs the automated tests
 (`app/src/test/`), which check things like matching one phone number written different ways,
-spotting duplicate voicemails, grouping the call log, the call log filters and which favorites
+spotting duplicate voicemails, the call screening rules, grouping the call log, the call log filters and which favorites
 go in the long-press menu. If a test fails,
 no app is built. Then it produces a signed test build. A release is made by adding release
 notes or using the **Build release** button under Actions. See the README for details.

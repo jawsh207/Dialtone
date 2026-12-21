@@ -24,7 +24,8 @@ import app.dialtone.phone.util.hasPermission
  * paused handset (on hold); missed calls use a handset with a missed arrow ([MissedCalls]).
  *
  *  - **Incoming call:** a high-priority "call style" notification with the caller's name,
- *    Answer and Decline. Its full-screen intent shows the in-call screen over the lock screen.
+ *    Answer and Decline, and "Suspected spam" if call screening labelled it. Its full-screen
+ *    intent shows the in-call screen over the lock screen.
  *    It makes no sound itself: Android's call service plays the ringtone and vibration.
  *  - **Ongoing call:** a quiet notification with the caller, a running call timer and Hang up,
  *    so the call can be returned to from anywhere.
@@ -81,6 +82,8 @@ object CallNotifications {
         .setPriority(NotificationCompat.PRIORITY_MAX)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
+        // Null keeps Android's own "Incoming call" wording.
+        .setContentText(if (call.suspectedSpam(context) != null) "Suspected spam" else null)
         .setContentIntent(openInCall(context, answer = false))
         .setFullScreenIntent(openInCall(context, answer = false), true)
         .setStyle(

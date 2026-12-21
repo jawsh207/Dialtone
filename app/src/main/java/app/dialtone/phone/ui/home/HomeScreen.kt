@@ -6,9 +6,11 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.runtime.produceState
 import app.dialtone.phone.data.CallLogEdits
 import app.dialtone.phone.screening.Blocking
+import app.dialtone.phone.screening.NotSpam
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.dialtone.phone.telecom.MissedCalls
@@ -149,6 +151,8 @@ fun HomeScreen(
     }
     val voicemailNumbers by SendToVoicemail.numbers(context).collectAsState()
     val voicemailKeys = remember(voicemailNumbers) { voicemailNumbers.orEmpty().map(::numberKey).toSet() }
+    val notSpamNumbers by NotSpam.numbers(context).collectAsState()
+    val notSpamKeys = remember(notSpamNumbers) { notSpamNumbers.orEmpty().map(::numberKey).toSet() }
     // Starring a contact needs WRITE_CONTACTS (same group as READ_CONTACTS, so usually no prompt).
     // A favorite waiting to be removed while the permission is asked for (null: adding).
     var pendingRemoval by remember { mutableStateOf<Long?>(null) }
@@ -300,6 +304,9 @@ fun HomeScreen(
                     onSetSendToVoicemail = { send ->
                         if (send) SendToVoicemail.add(context, call.number) else SendToVoicemail.remove(context, call.number)
                     },
+                    // Marking a number "Not spam", or saving it, clears the label on past calls too.
+                    suspected = call.suspected != null &&
+                        numberKey(call.number) !in notSpamKeys && contactIndex[numberKey(call.number)] == null,
                     shape = segmentShape(i, calls.size),
                     modifier = Modifier.padding(horizontal = 16.dp).animateItem(),
                 )
@@ -400,6 +407,8 @@ private fun RecentRow(
     /** Number is on the "Send to voicemail" list; long press offers to change that. */
     sentToVoicemail: Boolean,
     onSetSendToVoicemail: (Boolean) -> Unit,
+    /** Labelled "Suspected spam"; long press offers "Not spam". */
+    suspected: Boolean,
     shape: Shape,
     modifier: Modifier = Modifier,
 ) {
@@ -454,11 +463,20 @@ private fun RecentRow(
                             tint = if (missed) scheme.error else scheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(4.dp))
+                        if (suspected) {
+                            Text(
+                                "Suspected spam • ",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.error,
+                                maxLines = 1,
+                            )
+                        }
                         Text(
                             subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -508,6 +526,17 @@ private fun RecentRow(
                 onSetSendToVoicemail(!sentToVoicemail)
             },
         )
+        if (suspected) {
+            DropdownMenuItem(
+                text = { Text("Not spam") },
+                leadingIcon = { Icon(Icons.Outlined.VerifiedUser, null) },
+                onClick = {
+                    menu = false
+                    NotSpam.add(context, call.number)
+                    Toast.makeText(context, "This number will always ring", Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
         if (canBlock) {
             val isBlocked = blocked == true
             DropdownMenuItem(

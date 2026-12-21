@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * own flag), so it works for any number, saved or not. Numbers are stored as entered and
  * matched by [numberKey], so "+1 (555) 123-4567" and "5551234567" are the same caller.
  *
- * Enforced by [SendToVoicemailScreeningService], which rejects matching calls before they
+ * Enforced by [DialtoneScreeningService], which rejects matching calls before they
  * ring; the carrier then forwards the caller to voicemail as it does for a declined call.
  */
 object SendToVoicemail {

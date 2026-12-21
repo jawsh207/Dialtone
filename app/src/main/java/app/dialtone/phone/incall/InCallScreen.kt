@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dialtone.phone.telecom.CallManager
 import app.dialtone.phone.telecom.CallerLookup
 import app.dialtone.phone.telecom.stateCompat
+import app.dialtone.phone.telecom.suspectedSpam
 import app.dialtone.phone.ui.components.Avatar
 import app.dialtone.phone.ui.components.DialPad
 import app.dialtone.phone.ui.components.MorphButton
@@ -107,7 +108,8 @@ import kotlinx.coroutines.withContext
  * The in-call screen: who's calling, the call timer, and the controls (mute, keypad, audio
  * output, hold, add call, end). It follows Telecom's calls through [CallManager]:
  *
- *  - an incoming call shows Answer/Decline (and Reply with message);
+ *  - an incoming call shows Answer/Decline (and Reply with message), and says "Suspected spam"
+ *    and why when call screening labelled it;
  *  - a second call arriving during a call ("call waiting") offers Hold & answer, End & answer
  *    or Decline;
  *  - with one call on hold, a card shows it with Swap (and Merge when the network allows a
@@ -206,6 +208,24 @@ private fun InCallContent(call: Call, snap: CallSnapshot, audio: CallAudioState?
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        val suspected = remember(call, snap.number) { call.suspectedSpam(context) }
+        if (suspected != null) {
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Suspected spam", style = MaterialTheme.typography.titleMedium)
+                    Text(suspected.explanation, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                }
+            }
         }
 
         // The other call: on hold while this one is active, or the current call during call waiting.

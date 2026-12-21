@@ -17,6 +17,7 @@ description: |
     playback, save and share.
   - **In-call screen** over the lock screen: mute, keypad, speaker and Bluetooth, hold, call
     waiting, swap and merge.
+  - **Call screening** on the phone: labels suspected spam, and can silence unknown or hidden callers.
   - **Send to voicemail** and blocked numbers, quick text replies, dual SIM.
   - **Widgets**: favorites, voicemail and speed dial, plus app shortcuts.
 license: Apache-2.0

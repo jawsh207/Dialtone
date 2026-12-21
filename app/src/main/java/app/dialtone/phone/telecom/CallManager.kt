@@ -3,10 +3,13 @@
 package app.dialtone.phone.telecom
 
 import android.bluetooth.BluetoothDevice
+import android.content.Context
 import android.os.Build
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.VideoProfile
+import app.dialtone.phone.screening.SpamReason
+import app.dialtone.phone.screening.SuspectedCalls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +17,13 @@ import kotlinx.coroutines.flow.update
 
 val Call.stateCompat: Int
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) details.state else state
+
+/** Why call screening labelled this incoming call as suspected spam, or null if it didn't. */
+fun Call.suspectedSpam(context: Context): SpamReason? {
+    if (details.callDirection != Call.Details.DIRECTION_INCOMING) return null
+    val number = details.handle?.schemeSpecificPart.orEmpty()
+    return SuspectedCalls.reasonFor(context, number, details.creationTimeMillis)
+}
 
 /**
  * Process-wide holder for the calls Telecom hands to [DialtoneInCallService], and the actions

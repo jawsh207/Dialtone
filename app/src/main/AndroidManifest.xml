@@ -200,10 +200,10 @@
             </intent-filter>
         </receiver>
 
-        <!-- ===== Voicemail transcription (via the system speech recognizer) ===== -->
-        <!-- "Send to voicemail": Telecom asks the default phone app about each incoming call. -->
+        <!-- Call screening and "Send to voicemail": Telecom asks the default phone app about each
+             incoming call before it rings. -->
         <service
-            android:name=".screening.SendToVoicemailScreeningService"
+            android:name=".screening.DialtoneScreeningService"
             android:exported="true"
             android:permission="android.permission.BIND_SCREENING_SERVICE">
             <intent-filter>
@@ -211,6 +211,7 @@
             </intent-filter>
         </service>
 
+        <!-- ===== Voicemail transcription (via the system speech recognizer) ===== -->
         <service
             android:name=".transcription.TranscriptionJobService"
             android:exported="false"

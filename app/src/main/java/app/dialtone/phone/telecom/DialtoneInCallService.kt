@@ -4,6 +4,7 @@ import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
 import app.dialtone.phone.incall.InCallActivity
+import app.dialtone.phone.screening.EmergencyCalls
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -17,6 +18,8 @@ import kotlinx.coroutines.launch
  * keeps the call notification current. Outgoing calls open the in-call screen straight away;
  * incoming calls ring through the full-screen call notification instead, which Android shows
  * over the lock screen, or as a pop-up banner when the phone is in use.
+ *
+ * It also notes calls to emergency numbers, which pause call screening ([EmergencyCalls]).
  */
 class DialtoneInCallService : InCallService() {
 
@@ -39,6 +42,11 @@ class DialtoneInCallService : InCallService() {
         // the phone is in use). Outgoing calls open the in-call screen directly.
         if (call.stateCompat != Call.STATE_RINGING) {
             startActivity(InCallActivity.intent(this))
+        }
+        if (call.details.callDirection == Call.Details.DIRECTION_OUTGOING) {
+            val number = call.details.handle?.schemeSpecificPart.orEmpty()
+            // Asks the phone service, so not on the main thread; must never disturb the call.
+            Thread { runCatching { EmergencyCalls.noteOutgoing(applicationContext, number) } }.start()
         }
     }
 

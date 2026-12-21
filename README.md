@@ -25,7 +25,7 @@ Working on the code? See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are 
   row (expressive shapes; **+ Add** at the end, long-press a favorite to remove it), a Contacts
   button, and recents grouped by Today / Yesterday / Older. Back-to-back calls collapse into one
   row. Tap a call for Message / Add contact / Copy; long-press it for Send to voicemail, Block,
-  Copy number, Add to contacts and Delete.
+  Copy number, Add to contacts and Delete. Suspected spam is labelled; long-press offers Not spam.
 - **Keypad** — the dial pad slides up over Suggested contacts (people you call most, then
   favorites); scrolling lowers it, tapping Keypad raises it. DTMF tones, haptics, T9 matching,
   long-press **0** for `+`, **1** for voicemail, backspace to clear; Call redials when empty.
@@ -47,7 +47,9 @@ Working on the code? See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are 
   on Android 15+.
 - **App shortcuts** — long-press the icon for Keypad, Voicemail and your three most-called
   favorites (tap to call).
-- **Settings** — visual voicemail per SIM (with mailbox space and Change voicemail PIN), transcription, Send to voicemail, blocked numbers,
+- **Call screening** — labels suspected spam, and can silence or send to voicemail suspected spam,
+  unknown callers and hidden numbers (see below).
+- **Settings** — visual voicemail per SIM (with mailbox space and Change voicemail PIN), transcription, call screening, Send to voicemail, blocked numbers,
   calling accounts, quick responses, and the voicemail log.
 
 ## Build & install
@@ -134,6 +136,26 @@ automatic archiving (it deletes the oldest messages from the carrier's server on
 75% full, leaving them only on the phone), and changing your greeting (the engine never
 implemented it; call voicemail to record one).
 
+### Call screening
+
+**Settings › Call screening** decides what happens before a call rings. Everything is worked out on
+the phone, with no spam list and nothing looked up online.
+
+- **Detect suspected spam** (on by default) labels a call "Suspected spam" on the incoming call
+  screen, its notification and the call log when the network reports that the caller's number
+  failed verification (STIR/SHAKEN). Needs Android 11+ and a carrier that passes the result to the phone;
+  many don't always, and passing verification doesn't mean a call is wanted.
+- **Numbers that resemble yours** (off by default) also suspects callers sharing your area code and
+  next three digits, a common trick with faked numbers. US/Canada-style numbers only, and only if
+  Android knows your own number.
+- **Suspected spam calls**, **Unknown callers** and **Hidden numbers** can each ring (the default),
+  show without ringing, or go to voicemail. If a suspected caller is also unknown, the stricter
+  choice wins.
+- **Never screened:** contacts, numbers you've called, emergency numbers, and numbers marked
+  **Not spam** (long-press a labelled call; the list is in Settings). All screening except the
+  Send to voicemail list also pauses for two days after you call an emergency number, in case they call back.
+- If Dialtone can't check a caller (say, without the Contacts permission), the call rings.
+
 ### Send to voicemail
 
 Numbers on the **Send to voicemail** list skip ringing and go straight to voicemail. Add them
@@ -184,12 +206,12 @@ possible without carrier or system privileges.
 app/src/main/java/app/dialtone/phone/
   MainActivity.kt              default-dialer onboarding, DIAL intents, permissions
   telecom/                     InCallService, call state, call and missed-call notifications
-  screening/                   Send to voicemail (call screening) and the system block list
+  screening/                   call screening, suspected spam, Send to voicemail and the system block list
   transcription/               voicemail transcription through the speech-to-text app
   incall/                      in-call activity and screen
   data/                        contacts, call log, voicemail repositories
   ui/                          app shell, tabs, keypad, contacts, voicemail, settings, theme
-app/src/test/java/…            unit tests (number matching, duplicates, call log grouping, filters, PIN rules, file names)
+app/src/test/java/…            unit tests (number matching, duplicates, call log grouping, filters, screening rules, PIN rules, file names)
   voicemail/                   voicemail notifications, Save/Share, PIN rules
   vvm/                         visual voicemail engine (Java, ported from AOSP Dialer)
     DialtoneVoicemail.java     the app's entry points into the engine

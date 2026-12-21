@@ -3,6 +3,7 @@ package app.dialtone.phone.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.widget.Toast
@@ -26,6 +27,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,9 +43,14 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.automirrored.outlined.PhoneForwarded
+import androidx.compose.material.icons.outlined.PersonOff
+import androidx.compose.material.icons.outlined.Report
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SimCard
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Voicemail
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -52,6 +60,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -71,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +90,10 @@ import app.dialtone.phone.data.Contact
 import app.dialtone.phone.data.TranscriptionUi
 import app.dialtone.phone.data.VvmAccount
 import app.dialtone.phone.data.VvmHealth
+import app.dialtone.phone.screening.CallScreening
+import app.dialtone.phone.screening.NotSpam
+import app.dialtone.phone.screening.ScreeningAction
+import app.dialtone.phone.screening.ScreeningSettings
 import app.dialtone.phone.screening.SendToVoicemail
 import app.dialtone.phone.telecom.QuickResponses
 import app.dialtone.phone.ui.components.ContactPickerSheet
@@ -109,6 +123,9 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val numbers by SendToVoicemail.numbers(context).collectAsState()
+    val savedScreening by CallScreening.settings(context).collectAsState()
+    val screening = savedScreening ?: ScreeningSettings()
+    val notSpam by NotSpam.numbers(context).collectAsState()
     val telecom = remember { context.getSystemService(TelecomManager::class.java) }
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
@@ -117,6 +134,7 @@ fun SettingsScreen(
     var pickingContact by rememberSaveable { mutableStateOf(false) }
     var editingResponses by rememberSaveable { mutableStateOf(false) }
     var viewingLog by rememberSaveable { mutableStateOf(false) }
+    var choosingFor by rememberSaveable { mutableStateOf<ScreeningChoice?>(null) }
     var changingPinFor by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun open(intent: Intent?) {
@@ -235,6 +253,67 @@ fun SettingsScreen(
                 }
             }
 
+            // ---- Call screening
+            item(key = "cs-header") { SectionHeader("Call screening") }
+            val trusted = notSpam.orEmpty()
+            val screeningRows = 5 + trusted.size
+            item(key = "cs-detect") {
+                val toggle = { on: Boolean -> CallScreening.change(context) { it.copy(detectSpam = on) } }
+                SettingsRow(
+                    Icons.Outlined.Shield, "Detect suspected spam", segmentShape(0, screeningRows),
+                    summary = if (Build.VERSION.SDK_INT >= 30) {
+                        "Labels calls whose number the network couldn't verify, if your carrier reports it. Contacts and numbers you've called are never labelled"
+                    } else {
+                        "Checking numbers with the network needs Android 11; lookalike numbers can still be labelled"
+                    },
+                    onClick = { toggle(!screening.detectSpam) },
+                    trailing = { Switch(checked = screening.detectSpam, onCheckedChange = toggle) },
+                )
+            }
+            item(key = "cs-lookalike") {
+                val toggle = { on: Boolean -> CallScreening.change(context) { it.copy(flagLookalikes = on) } }
+                SettingsRow(
+                    Icons.Outlined.ContentCopy, "Numbers that resemble yours", segmentShape(1, screeningRows),
+                    summary = "Also suspect callers sharing your area code and next three digits (US and Canada). Real local callers can match",
+                    onClick = if (screening.detectSpam) ({ toggle(!screening.flagLookalikes) }) else null,
+                    trailing = {
+                        Switch(checked = screening.flagLookalikes, enabled = screening.detectSpam, onCheckedChange = toggle)
+                    },
+                )
+            }
+            item(key = "cs-spam") {
+                SettingsRow(
+                    Icons.Outlined.Report, "Suspected spam calls", segmentShape(2, screeningRows),
+                    summary = if (screening.detectSpam) screening.spamAction.label else "Detection is off",
+                    onClick = if (screening.detectSpam) ({ choosingFor = ScreeningChoice.Spam }) else null,
+                )
+            }
+            item(key = "cs-unknown") {
+                SettingsRow(
+                    Icons.Outlined.PersonOff, "Unknown callers", segmentShape(3, screeningRows),
+                    summary = screening.unknownAction.label,
+                    onClick = { choosingFor = ScreeningChoice.Unknown },
+                )
+            }
+            item(key = "cs-hidden") {
+                SettingsRow(
+                    Icons.Outlined.VisibilityOff, "Hidden numbers", segmentShape(4, screeningRows),
+                    summary = screening.hiddenAction.label,
+                    onClick = { choosingFor = ScreeningChoice.Hidden },
+                )
+            }
+            itemsIndexed(trusted, key = { _, n -> "cs-ok-$n" }) { i, number ->
+                SettingsRow(
+                    Icons.Outlined.VerifiedUser, formatNumber(number), segmentShape(5 + i, screeningRows),
+                    summary = "Not spam: always rings",
+                    trailing = {
+                        IconButton(onClick = { NotSpam.remove(context, number) }) {
+                            Icon(Icons.Rounded.Close, "Remove $number from Not spam", tint = scheme.onSurfaceVariant)
+                        }
+                    },
+                )
+            }
+
             // ---- Send to voicemail
             item(key = "stv-header") { SectionHeader("Send to voicemail") }
             val list = numbers.orEmpty()
@@ -339,6 +418,7 @@ fun SettingsScreen(
     }
 
     }
+    choosingFor?.let { ScreeningActionDialog(it, screening, onDismiss = { choosingFor = null }) }
     if (typingNumber) AddNumberDialog(onDismiss = { typingNumber = false })
     if (pickingContact) {
         val keys = numbers.orEmpty().map(::numberKey).toSet()
@@ -400,6 +480,58 @@ private fun SettingsRow(
     } else {
         Surface(shape = shape, color = scheme.surfaceBright, modifier = modifier) { content() }
     }
+}
+
+/** The kinds of call whose handling can be chosen in the Call screening section. */
+private enum class ScreeningChoice(val title: String, val note: String) {
+    Spam("Suspected spam calls", "Suspected spam is always labelled, whichever you choose."),
+    Unknown("Unknown callers", "People not in your contacts whom you've never called. This can include doctors, deliveries and schools."),
+    Hidden("Hidden numbers", "Callers who withhold their number. Some hospitals and offices do."),
+}
+
+/** Ring, show without ringing, or send to voicemail, for one kind of call. Saves on tap. */
+@Composable
+private fun ScreeningActionDialog(choice: ScreeningChoice, settings: ScreeningSettings, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val selected = when (choice) {
+        ScreeningChoice.Spam -> settings.spamAction
+        ScreeningChoice.Unknown -> settings.unknownAction
+        ScreeningChoice.Hidden -> settings.hiddenAction
+    }
+    fun choose(action: ScreeningAction) {
+        CallScreening.change(context) {
+            when (choice) {
+                ScreeningChoice.Spam -> it.copy(spamAction = action)
+                ScreeningChoice.Unknown -> it.copy(unknownAction = action)
+                ScreeningChoice.Hidden -> it.copy(hiddenAction = action)
+            }
+        }
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(choice.title) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text(choice.note, modifier = Modifier.padding(bottom = 12.dp))
+                ScreeningAction.entries.forEach { action ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = action == selected, role = Role.RadioButton, onClick = { choose(action) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // The whole row is the button, so the circle itself takes no taps.
+                        RadioButton(selected = action == selected, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(action.label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** " · 4 of 20 messages in mailbox", from the carrier's last report; empty when it gave none. */

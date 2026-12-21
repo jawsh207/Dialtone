@@ -1,5 +1,6 @@
 package app.dialtone.phone.data
 
+import app.dialtone.phone.screening.SpamReason
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -23,6 +24,16 @@ class CollapseCallsTest {
         assertEquals(1, rows.size)
         assertEquals(3, rows[0].count)
         assertEquals(listOf(1L, 2L, 3L), rows[0].ids)
+    }
+
+    @Test fun aRowIsSuspectedIfAnyOfItsCallsWas() {
+        val rows = collapseCalls(
+            listOf(
+                call(1, "5551234567", CallType.Missed),
+                call(2, "5551234567", CallType.Missed).copy(suspected = SpamReason.FailedVerification),
+            ),
+        )
+        assertEquals(listOf(SpamReason.FailedVerification), rows.map { it.suspected })
     }
 
     @Test fun differentTypeOrNumberStartsANewRow() {
