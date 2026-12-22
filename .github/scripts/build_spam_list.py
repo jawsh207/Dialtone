@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
+from zoneinfo import ZoneInfo
 
 URL = "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_{}.csv"
 AGENT = "Dialtone-spam-list (+https://github.com/jawsh207/Dialtone)"
@@ -169,7 +170,8 @@ def main():
     parser.add_argument("--summary", type=pathlib.Path)
     args = parser.parse_args()
 
-    today = dt.datetime.now(dt.timezone.utc).date()
+    # The FTC's own time zone: in UTC, an evening run would ask for tomorrow's file.
+    today = dt.datetime.now(ZoneInfo("America/New_York")).date()
     never = read_never(args.never)
     args.cache.mkdir(parents=True, exist_ok=True)
     wanted = weekdays(today)
