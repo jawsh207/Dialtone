@@ -193,8 +193,8 @@ The app doesn't use it yet.
 - **Updates:** each weekday on `main`, the list replaces `spam-numbers.txt` on the `spam-data`
   branch. If a build fails, the previous list stays. GitHub may pause scheduled runs when a repository has been
   inactive for a while; re-enable it on the Actions page.
-- **First runs:** the API limits requests per hour, so loading 90 days takes several runs, each
-  carrying on from the last. Nothing is published until 60 days are loaded.
+- **First runs:** the API limits requests per hour, so loading 90 days takes several long runs,
+  each carrying on from the last. Nothing is published until 60 days are loaded.
 - **Wrongly listed?** Add the number to `.github/spam-list-never.txt`.
 - Changing any of these files on another branch builds the list without publishing it. The run's
   summary compares stricter and looser limits.

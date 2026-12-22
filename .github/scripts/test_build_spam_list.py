@@ -30,20 +30,23 @@ class SpamListTest(unittest.TestCase):
         first = {"company-phone-number": A, "created-date": "2026-12-01 10:00:00", "seq": 1}
         later = {"company-phone-number": A, "created-date": "2026-12-01 11:00:00"}
         blank = {"company-phone-number": "", "created-date": "2026-12-01 11:00:00"}
-        self.assertEqual(b.read_numbers([first, dict(first, seq=2), later, blank]), [A, A])
+        seen = set()
+        self.assertEqual(b.read_numbers([first, dict(first, seq=2), later, blank], seen), [A, A])
+        # Copies are recognised across pages too.
+        self.assertEqual(b.read_numbers([dict(first, seq=9)], seen), [])
 
     def test_changed_format_fails(self):
         with self.assertRaises(KeyError):
-            b.read_numbers([{"phone": A}])
+            b.read_numbers([{"phone": A}], set())
 
     def test_loads_whole_days_and_reuses_them(self):
         class FakeApi:
             def __init__(self, total, left=99):
-                self.total, self.left, self.asked, self.biggest_day = total, left, [], 0
+                self.total, self.left, self.asked = total, left, []
 
             def page(self, day, offset):
                 if self.left <= 0:
-                    raise b.OutOfRequests
+                    raise b.OutOfTime
                 self.asked.append(offset)
                 self.left -= 1
                 size = max(0, min(b.PAGE, self.total - offset))
@@ -52,13 +55,14 @@ class SpamListTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
             load = lambda api, day: b.load_day(api, day, TODAY, folder)
-            # Too few requests to finish the day: nothing is saved.
-            with self.assertRaises(b.OutOfRequests):
+            # Out of time partway through a day: the next run carries on from there.
+            with self.assertRaises(b.OutOfTime):
                 load(FakeApi(120, left=2), ago(20))
-            self.assertEqual(list(folder.iterdir()), [])
+            self.assertEqual([p.name for p in folder.iterdir()], [f"{ago(20)}.part"])
             api = FakeApi(120)
             self.assertEqual(load(api, ago(20)), {A: 120})
-            self.assertEqual((api.asked, api.biggest_day), ([0, 50, 100], 3))
+            self.assertEqual(api.asked, [100])
+            self.assertEqual([p.name for p in folder.iterdir()], [f"{ago(20)}.json"])
             # An exact multiple of the page size needs one more page to see the end.
             api = FakeApi(100)
             self.assertEqual(load(api, ago(21)), {A: 100})

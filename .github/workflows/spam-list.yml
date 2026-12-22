@@ -9,7 +9,8 @@ name: Spam list
 #  - On a branch that changes these files: builds it without publishing. The list is attached
 #    to the run and the numbers are in its summary.
 #
-# The API is rate limited, so the first runs only load part of the data and publish nothing.
+# The API is rate limited, so the first runs take hours, only load part of the data and
+# publish nothing. After that a run takes minutes.
 # If the build fails, nothing is published and the previous list stays up.
 
 on:
@@ -32,7 +33,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 350 # most of it waiting for the API's hourly limit, until 90 days are in
     outputs:
       ready: ${{ steps.list.outputs.ready }}
     steps:
@@ -56,7 +57,7 @@ jobs:
           FTC_API_KEY: ${{ secrets.FTC_API_KEY }}
         run: |
           set -o pipefail
-          if ! python3 .github/scripts/build_spam_list.py --cache ftc-data \
+          if ! python3 .github/scripts/build_spam_list.py --cache ftc-data --minutes 320 \
               --never .github/spam-list-never.txt --out spam-numbers.txt \
               --summary "$GITHUB_STEP_SUMMARY" 2>&1 | tee build.log; then
             echo "::error title=Spam list::$(tail -1 build.log)"

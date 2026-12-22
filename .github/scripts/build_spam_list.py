@@ -10,14 +10,16 @@ Complaints aren't verified and scammers fake other people's numbers, so a number
 if it was reported several times, on more than one day, and recently. Only the numbers are
 published, never anything about the people who complained.
 
-The API gives 50 complaints per request and limits requests per hour, so a run loads as many days
-as it may, newest first, and keeps each day's count per number in a cache folder. The first runs
-are partial: until MIN_LOADED days are in, no list is written. If something looks wrong (stale
-data, an odd list size) the script fails. Either way the last good list stays published. Uses only
-Python's standard library.
+The API gives 50 complaints per request and limits requests per hour, so loading 90 days takes
+many hours. A run loads newest days first, waits when the limit is reached, and stops after
+--minutes; the next run carries on from the cache folder. The cache holds counts per number and
+fingerprints of complaints, not the complaints themselves. Until MIN_LOADED days are in, no list
+is written. If something looks wrong (stale data, an odd list size) the script fails. Either way
+the last good list stays published. Uses only Python's standard library.
 """
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import pathlib
@@ -39,7 +41,7 @@ MIN_COMPLAINTS = 5  # see the cutoff table in the run's summary before changing
 MIN_DAYS = 2        # on this many different days, so one burst isn't enough
 
 PAGE = 50           # the API's maximum
-MAX_REQUESTS = 900  # per run; a key normally allows 1,000 an hour
+LIMIT_WAIT = 300    # seconds between tries once the hourly limit is reached
 SETTLED_DAYS = 7    # the FTC can still add complaints to days newer than this
 MIN_LOADED = 60     # days needed before a list is worth publishing
 
@@ -50,15 +52,14 @@ LIST_SIZE = (100, 200_000)
 CUTOFFS = (2, 3, 5, 10, 20)
 
 
-class OutOfRequests(Exception):
-    """This run has used its share of requests; the next run carries on."""
+class OutOfTime(Exception):
+    """This run's time is up; the next run carries on."""
 
 
 class Api:
-    def __init__(self, key, budget=MAX_REQUESTS):
-        self.key, self.left = key, budget
-        self.used, self.limit = 0, "not stated"
-        self.biggest_day = 0  # pages, to judge whether another day still fits in this run
+    def __init__(self, key, minutes):
+        self.key, self.deadline = key, time.monotonic() + minutes * 60
+        self.used, self.waits, self.limit = 0, 0, "not stated"
 
     def page(self, day, offset):
         """One page of the complaints made on a day; short or empty at the end."""
@@ -67,17 +68,14 @@ class Api:
         })
         # The key goes in a header, not the address, so it can't show up in an error or a log.
         headers = {"X-Api-Key": self.key, "User-Agent": AGENT, "Accept": "application/json"}
-        for attempt in range(4):
-            if self.left <= 0:
-                raise OutOfRequests
-            self.left -= 1
-            self.used += 1
+        failures = 0
+        while True:
+            if time.monotonic() >= self.deadline:
+                raise OutOfTime
             try:
                 with urllib.request.urlopen(urllib.request.Request(f"{API}?{query}", headers=headers), timeout=60) as reply:
+                    self.used += 1
                     self.limit = reply.headers.get("X-RateLimit-Limit", self.limit)
-                    allowed = reply.headers.get("X-RateLimit-Remaining", "")
-                    if allowed.isdigit():
-                        self.left = min(self.left, int(allowed))
                     body = json.load(reply)
                 try:
                     return [item["attributes"] for item in body["data"]]
@@ -85,20 +83,28 @@ class Api:
                     sys.exit(f"unexpected reply from the FTC's API for {day}: top level {list(body)}")
             except urllib.error.HTTPError as error:
                 if error.code == 429:
-                    self.left = 0
-                    raise OutOfRequests from None
-                if error.code < 500 or attempt == 3:
+                    self.limit = error.headers.get("X-RateLimit-Limit", self.limit)
+                    asked = error.headers.get("Retry-After", "")
+                    wait = max(LIMIT_WAIT, int(asked) if asked.isdigit() else 0)
+                    if time.monotonic() + wait >= self.deadline:
+                        raise OutOfTime from None
+                    self.waits += 1
+                    time.sleep(wait)
+                    continue
+                failures += 1
+                if error.code < 500 or failures == 4:
                     detail = re.sub(r"\s+", " ", error.read(300).decode(errors="replace"))
                     sys.exit(f"the FTC's API answered {error.code} {error.reason} for {day}: {detail}")
             except (urllib.error.URLError, TimeoutError):
-                if attempt == 3:
+                failures += 1
+                if failures == 4:
                     raise
-            time.sleep(5 * (attempt + 1))
+            time.sleep(5 * failures)
 
 
 def load_day(api, day, today, folder):
     """Brings one day's cached counts up to date, and returns them."""
-    path = folder / f"{day}.json"
+    path, partial = folder / f"{day}.json", folder / f"{day}.part"
     saved = json.loads(path.read_text()) if path.exists() else None
     if saved and saved["settled"]:
         return Counter(saved["counts"])
@@ -106,19 +112,22 @@ def load_day(api, day, today, folder):
     # The API's own total is broken (it returns a complaint instead), so ask for whatever
     # comes after the complaints already read: nothing there means nothing was added.
     if saved and not api.page(day, saved["read"]):
-        counts, read = Counter(saved["counts"]), saved["read"]
+        state = saved
     else:
-        # Don't start a day this run probably can't finish.
-        if api.left <= api.biggest_day:
-            raise OutOfRequests
-        complaints, page = [], None
-        while page is None or len(page) == PAGE:
-            page = api.page(day, len(complaints))
-            complaints += page
-        api.biggest_day = max(api.biggest_day, len(complaints) // PAGE + 1)
-        counts, read = Counter(read_numbers(complaints)), len(complaints)
-    path.write_text(json.dumps({"read": read, "settled": settled, "counts": counts}))
-    return counts
+        state = json.loads(partial.read_text()) if partial.exists() else {"read": 0, "seen": [], "counts": {}}
+        counts, seen, read, page = Counter(state["counts"]), set(state["seen"]), state["read"], None
+        try:
+            while page is None or len(page) == PAGE:
+                page = api.page(day, read)
+                counts.update(read_numbers(page, seen))
+                read += len(page)
+        except OutOfTime:
+            partial.write_text(json.dumps({"read": read, "seen": sorted(seen), "counts": counts}))
+            raise
+        state = {"read": read, "counts": counts}
+        partial.unlink(missing_ok=True)
+    path.write_text(json.dumps({"read": state["read"], "settled": settled, "counts": state["counts"]}))
+    return Counter(state["counts"])
 
 
 def normalize(number):
@@ -132,16 +141,19 @@ def normalize(number):
     return digits
 
 
-def read_numbers(complaints):
-    """The valid numbers, one per complaint. Exact repeats of a complaint count once."""
-    # "seq" numbers the records, so it differs even between copies of the same complaint.
-    unique = {
-        json.dumps({k: v for k, v in complaint.items() if k != "seq"}, sort_keys=True): complaint
-        for complaint in complaints
-    }
-    # A missing field means the API changed: better to fail than to publish an empty list.
-    numbers = (normalize(complaint["company-phone-number"]) for complaint in unique.values())
-    return [number for number in numbers if number]
+def read_numbers(complaints, seen):
+    """The valid numbers, one per complaint. Exact copies count once: `seen` has fingerprints."""
+    numbers = []
+    for complaint in complaints:
+        # A missing field means the API changed: better to fail than to publish an empty list.
+        number = normalize(complaint["company-phone-number"])
+        # "seq" numbers the records, so it differs even between copies of the same complaint.
+        text = json.dumps({k: v for k, v in complaint.items() if k != "seq"}, sort_keys=True)
+        fingerprint = hashlib.sha256(text.encode()).hexdigest()[:16]
+        if number and fingerprint not in seen:
+            seen.add(fingerprint)
+            numbers.append(number)
+    return numbers
 
 
 def tally(complaints, today):
@@ -214,6 +226,7 @@ def main():
     parser.add_argument("--cache", type=pathlib.Path, required=True)
     parser.add_argument("--never", type=pathlib.Path, required=True)
     parser.add_argument("--out", type=pathlib.Path, required=True)
+    parser.add_argument("--minutes", type=float, default=10, help="how long to keep loading")
     parser.add_argument("--summary", type=pathlib.Path)
     args = parser.parse_args()
 
@@ -226,14 +239,14 @@ def main():
         sys.exit("no API key: add FTC_API_KEY under Settings > Secrets and variables > Actions")
 
     window = [today - dt.timedelta(days=n) for n in range(1, WINDOW_DAYS + 1)]  # newest first
-    for old in args.cache.glob("*.json"):
+    for old in args.cache.iterdir():
         if old.stem not in {str(day) for day in window}:
             old.unlink()
-    api, loaded = Api(key), {}
+    api, loaded = Api(key, args.minutes), {}
     for day in window:
         try:
             loaded[day] = load_day(api, day, today, args.cache)
-        except OutOfRequests:
+        except OutOfTime:
             break
     # Days further back that earlier runs finished still count.
     for day in window:
@@ -242,7 +255,7 @@ def main():
             loaded[day] = Counter(json.loads(path.read_text())["counts"])
 
     # What this run cost, and how much of each day was usable (many complaints have no number).
-    print(f"{api.used} requests made, {api.left} left for now; the key's hourly limit is {api.limit}.")
+    print(f"{api.used} requests made, {api.waits} waits for the key's hourly limit ({api.limit}).")
     for day in sorted(loaded, reverse=True)[:10]:
         read = json.loads((args.cache / f"{day}.json").read_text())["read"]
         print(f"{day}: {read:,} complaints read, {sum(loaded[day].values()):,} usable")
