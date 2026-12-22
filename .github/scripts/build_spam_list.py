@@ -75,7 +75,12 @@ class Api:
                     if allowed.isdigit():
                         self.left = min(self.left, int(allowed))
                     body = json.load(reply)
-                return int(body["meta"]["records-total"]), [item["attributes"] for item in body["data"]]
+                try:
+                    return int(body["meta"]["records-total"]), [item["attributes"] for item in body["data"]]
+                except (KeyError, TypeError):
+                    fields = list(body["data"][0].get("attributes", {})) if body.get("data") else "no records"
+                    sys.exit(f"unexpected reply from the FTC's API for {day}: meta {body.get('meta')}, "
+                             f"top level {list(body)}, fields {fields}")
             except urllib.error.HTTPError as error:
                 if error.code == 429:
                     raise OutOfRequests from None
