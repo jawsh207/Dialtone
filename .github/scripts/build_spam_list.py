@@ -57,9 +57,10 @@ class OutOfRequests(Exception):
 class Api:
     def __init__(self, key, budget=MAX_REQUESTS):
         self.key, self.left = key, budget
+        self.biggest_day = 0  # pages, to judge whether another day still fits in this run
 
     def page(self, day, offset):
-        """One page of the complaints made on a day: (total that day, the page's complaints)."""
+        """One page of the complaints made on a day; short or empty at the end."""
         query = urllib.parse.urlencode({
             "created_date": f'"{day}"', "items_per_page": PAGE, "offset": offset, "sort_order": "ASC",
         })
@@ -76,14 +77,9 @@ class Api:
                         self.left = min(self.left, int(allowed))
                     body = json.load(reply)
                 try:
-                    meta = body["meta"]
-                    # Documented as "records-total", but the API sends "record-total".
-                    total = meta["record-total"] if "record-total" in meta else meta["records-total"]
-                    return int(total), [item["attributes"] for item in body["data"]]
+                    return [item["attributes"] for item in body["data"]]
                 except (KeyError, TypeError):
-                    fields = list(body["data"][0].get("attributes", {})) if body.get("data") else "no records"
-                    sys.exit(f"unexpected reply from the FTC's API for {day}: meta {body.get('meta')}, "
-                             f"top level {list(body)}, fields {fields}")
+                    sys.exit(f"unexpected reply from the FTC's API for {day}: top level {list(body)}")
             except urllib.error.HTTPError as error:
                 if error.code == 429:
                     raise OutOfRequests from None
@@ -102,18 +98,22 @@ def load_day(api, day, today, folder):
     saved = json.loads(path.read_text()) if path.exists() else None
     if saved and saved["settled"]:
         return Counter(saved["counts"])
-    total, complaints = api.page(day, 0)
     settled = (today - day).days > SETTLED_DAYS
-    if saved and saved["total"] == total:
-        counts = Counter(saved["counts"])
+    # The API's own total is broken (it returns a complaint instead), so ask for whatever
+    # comes after the complaints already read: nothing there means nothing was added.
+    if saved and not api.page(day, saved["read"]):
+        counts, read = Counter(saved["counts"]), saved["read"]
     else:
-        # Don't start a day this run can't finish.
-        if (total - 1) // PAGE > api.left:
+        # Don't start a day this run probably can't finish.
+        if api.left <= api.biggest_day:
             raise OutOfRequests
-        for offset in range(PAGE, total, PAGE):
-            complaints += api.page(day, offset)[1]
-        counts = Counter(read_numbers(complaints))
-    path.write_text(json.dumps({"total": total, "settled": settled, "counts": counts}))
+        complaints, page = [], None
+        while page is None or len(page) == PAGE:
+            page = api.page(day, len(complaints))
+            complaints += page
+        api.biggest_day = max(api.biggest_day, len(complaints) // PAGE + 1)
+        counts, read = Counter(read_numbers(complaints)), len(complaints)
+    path.write_text(json.dumps({"read": read, "settled": settled, "counts": counts}))
     return counts
 
 
@@ -130,7 +130,11 @@ def normalize(number):
 
 def read_numbers(complaints):
     """The valid numbers, one per complaint. Exact repeats of a complaint count once."""
-    unique = {json.dumps(complaint, sort_keys=True): complaint for complaint in complaints}
+    # "seq" numbers the records, so it differs even between copies of the same complaint.
+    unique = {
+        json.dumps({k: v for k, v in complaint.items() if k != "seq"}, sort_keys=True): complaint
+        for complaint in complaints
+    }
     # A missing field means the API changed: better to fail than to publish an empty list.
     numbers = (normalize(complaint["company-phone-number"]) for complaint in unique.values())
     return [number for number in numbers if number]

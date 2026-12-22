@@ -27,10 +27,10 @@ class SpamListTest(unittest.TestCase):
             self.assertIsNone(b.normalize(bad), bad)
 
     def test_read_numbers_drops_repeats(self):
-        first = {"company-phone-number": A, "created-date": "2026-12-01 10:00:00"}
+        first = {"company-phone-number": A, "created-date": "2026-12-01 10:00:00", "seq": 1}
         later = {"company-phone-number": A, "created-date": "2026-12-01 11:00:00"}
         blank = {"company-phone-number": "", "created-date": "2026-12-01 11:00:00"}
-        self.assertEqual(b.read_numbers([first, dict(first), later, blank]), [A, A])
+        self.assertEqual(b.read_numbers([first, dict(first, seq=2), later, blank]), [A, A])
 
     def test_changed_format_fails(self):
         with self.assertRaises(KeyError):
@@ -38,34 +38,41 @@ class SpamListTest(unittest.TestCase):
 
     def test_loads_whole_days_and_reuses_them(self):
         class FakeApi:
-            def __init__(self, total, left):
-                self.total, self.left, self.asked = total, left, []
+            def __init__(self, total, left=99):
+                self.total, self.left, self.asked, self.biggest_day = total, left, [], 0
 
             def page(self, day, offset):
+                if self.left <= 0:
+                    raise b.OutOfRequests
                 self.asked.append(offset)
                 self.left -= 1
-                size = min(b.PAGE, self.total - offset)
-                return self.total, [{"company-phone-number": A, "id": offset + i} for i in range(size)]
+                size = max(0, min(b.PAGE, self.total - offset))
+                return [{"company-phone-number": A, "id": offset + i} for i in range(size)]
 
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
-            # Too few requests left to finish the day: nothing is saved.
+            load = lambda api, day: b.load_day(api, day, TODAY, folder)
+            # Too few requests to finish the day: nothing is saved.
             with self.assertRaises(b.OutOfRequests):
-                b.load_day(FakeApi(120, 2), ago(20), TODAY, folder)
+                load(FakeApi(120, left=2), ago(20))
             self.assertEqual(list(folder.iterdir()), [])
-            api = FakeApi(120, 3)
-            self.assertEqual(b.load_day(api, ago(20), TODAY, folder), {A: 120})
+            api = FakeApi(120)
+            self.assertEqual(load(api, ago(20)), {A: 120})
+            self.assertEqual((api.asked, api.biggest_day), ([0, 50, 100], 3))
+            # An exact multiple of the page size needs one more page to see the end.
+            api = FakeApi(100)
+            self.assertEqual(load(api, ago(21)), {A: 100})
             self.assertEqual(api.asked, [0, 50, 100])
             # Settled days aren't asked about again; recent ones only reload if they grew.
-            api = FakeApi(999, 9)
-            self.assertEqual(b.load_day(api, ago(20), TODAY, folder), {A: 120})
+            api = FakeApi(999)
+            self.assertEqual(load(api, ago(20)), {A: 120})
             self.assertEqual(api.asked, [])
-            b.load_day(FakeApi(60, 9), ago(2), TODAY, folder)
-            api = FakeApi(60, 9)
-            b.load_day(api, ago(2), TODAY, folder)
-            self.assertEqual(api.asked, [0])
-            self.assertEqual(b.load_day(FakeApi(70, 9), ago(2), TODAY, folder), {A: 70})
-            self.assertEqual(json.loads((folder / f"{ago(2)}.json").read_text())["total"], 70)
+            load(FakeApi(60), ago(2))
+            api = FakeApi(60)
+            self.assertEqual(load(api, ago(2)), {A: 60})
+            self.assertEqual(api.asked, [60])
+            self.assertEqual(load(FakeApi(70), ago(2)), {A: 70})
+            self.assertEqual(json.loads((folder / f"{ago(2)}.json").read_text())["read"], 70)
 
     def listed(self, complaints, **options):
         return b.select(b.tally(complaints, TODAY), TODAY, **options)
