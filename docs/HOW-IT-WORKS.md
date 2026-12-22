@@ -225,6 +225,10 @@ notes or using the **Build release** button under Actions. See the README for de
 Releases reach Zapstore, the Nostr app store, through the **Zapstore publish** button under
 Actions (`.github/workflows/zapstore-publish.yml`, with `.github/zapstore/`), and
 `zapstore.yaml` is the store listing. See the README's Zapstore section.
+The **Spam list** job (`.github/workflows/spam-list.yml`) runs each weekday. It downloads the US
+Federal Trade Commission's public complaints about unwanted calls, keeps the numbers reported
+several times recently (`.github/scripts/build_spam_list.py`), and publishes them as one file on
+the `spam-data` branch. The app doesn't use this list yet.
 The store pictures are taken by the **Screenshots** button under Actions
 (`.github/workflows/screenshots.yml`, which runs `.github/scripts/screenshots.sh` on an emulator
 with made-up contacts, calls and voicemails, and Distillery as the voice input) and kept in `fastlane/metadata/android/en-US/images/`.

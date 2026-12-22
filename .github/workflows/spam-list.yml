@@ -1,0 +1,93 @@
+name: Spam list
+
+# Builds a list of often-reported numbers from the US Federal Trade Commission's public
+# complaint data (.github/scripts/build_spam_list.py explains how numbers are chosen).
+#
+#  - On main, each weekday after the FTC's usual update, or by hand: builds the list and
+#    publishes it as spam-numbers.txt on the "spam-data" branch.
+#  - On a branch that changes these files: builds it without publishing. The list is attached
+#    to the run and the numbers are in its summary.
+#
+# If the build fails, nothing is published and the previous list stays up.
+
+on:
+  schedule:
+    - cron: "23 19 * * 1-5" # UTC: mid-afternoon Eastern; the FTC updates around noon
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/spam-list.yml
+      - .github/scripts/build_spam_list.py
+      - .github/scripts/test_build_spam_list.py
+      - .github/spam-list-never.txt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spam-list-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test
+        run: python3 -m unittest discover .github/scripts
+
+      # Files already downloaded, so each run only asks the FTC for new days.
+      - uses: actions/cache@v4
+        with:
+          path: ftc-data
+          key: ftc-data-${{ github.run_id }}
+          restore-keys: ftc-data-
+
+      - name: Build list
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! python3 .github/scripts/build_spam_list.py --cache ftc-data \
+              --never .github/spam-list-never.txt --out spam-numbers.txt \
+              --summary "$GITHUB_STEP_SUMMARY" 2>&1 | tee build.log; then
+            echo "::error title=Spam list::$(tail -1 build.log)"
+            exit 1
+          fi
+          # Also as a notice, so the figures can be read without opening the log.
+          TEXT=$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' build.log)
+          echo "::notice title=Spam list::$TEXT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spam-numbers
+          path: spam-numbers.txt
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # replace the spam-data branch
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: spam-numbers
+          path: list
+
+      # The branch holds just this file in a single commit, replaced each time: it's rebuilt
+      # from public data, so keeping every day's copy would only make the repository bigger.
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd list
+          git init -q -b spam-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add spam-numbers.txt
+          git commit -q -m "Spam list, $(sed -n 's/^# data-through: /data through /p' spam-numbers.txt)"
+          git -c "credential.helper=!f() { echo username=x-access-token; echo password=$GH_TOKEN; }; f" \
+            push --force "https://github.com/$GITHUB_REPOSITORY.git" spam-data

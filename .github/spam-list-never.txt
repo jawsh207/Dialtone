@@ -1,0 +1,2 @@
+# Numbers that must never be on the spam list, one per line, whatever the FTC data says.
+# For real businesses or people whose number was faked. Add why after a "#".

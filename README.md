@@ -178,6 +178,24 @@ Mobile data must be on: most carriers only allow voicemail downloads over their 
 Android doesn't let regular apps record call audio, so a self-hosted answering machine isn't
 possible without carrier or system privileges.
 
+## Spam list
+
+**Actions › Spam list** builds a list of phone numbers that people often report as unwanted callers.
+The app doesn't use it yet.
+
+- **Source:** the US Federal Trade Commission's public
+  [Do Not Call complaint data](https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data),
+  updated on weekdays. Reports aren't verified, and callers can fake their number.
+- **What's listed:** numbers with at least 5 complaints in the last 90 days, on 2 or more days,
+  including one in the last 30. The limits are at the top of `.github/scripts/build_spam_list.py`.
+  Only numbers are published, nothing about the people who reported them.
+- **Updates:** each weekday on `main`, the list replaces `spam-numbers.txt` on the `spam-data`
+  branch. If a build fails, the previous list stays. GitHub may pause scheduled runs when a repository has been
+  inactive for a while; re-enable it on the Actions page.
+- **Wrongly listed?** Add the number to `.github/spam-list-never.txt`.
+- Changing any of these files on another branch builds the list without publishing it. The run's
+  summary compares stricter and looser limits.
+
 ## Layout
 
 ```
