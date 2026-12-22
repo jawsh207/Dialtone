@@ -61,7 +61,8 @@ def download(day, folder):
                 return False
             # A refusal (such as 403) is the FTC's answer: stop rather than keep asking.
             if error.code < 500 or attempt == 2:
-                raise
+                server = error.headers.get("Server", "unknown server")
+                sys.exit(f"the FTC's site answered {error.code} {error.reason} for the {day} file ({server})")
         except (urllib.error.URLError, TimeoutError):
             if attempt == 2:
                 raise
@@ -177,7 +178,7 @@ def main():
             old.unlink()
 
     complaints = {}
-    for day in wanted:
+    for day in reversed(wanted):  # newest first, so a failure says whether current files work
         if download(day, args.cache):
             text = (args.cache / f"{day}.csv").read_text(encoding="utf-8-sig", errors="replace")
             complaints[day] = Counter(read_numbers(text.splitlines()))
