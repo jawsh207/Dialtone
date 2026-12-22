@@ -57,6 +57,7 @@ class OutOfRequests(Exception):
 class Api:
     def __init__(self, key, budget=MAX_REQUESTS):
         self.key, self.left = key, budget
+        self.used, self.limit = 0, "not stated"
         self.biggest_day = 0  # pages, to judge whether another day still fits in this run
 
     def page(self, day, offset):
@@ -70,8 +71,10 @@ class Api:
             if self.left <= 0:
                 raise OutOfRequests
             self.left -= 1
+            self.used += 1
             try:
                 with urllib.request.urlopen(urllib.request.Request(f"{API}?{query}", headers=headers), timeout=60) as reply:
+                    self.limit = reply.headers.get("X-RateLimit-Limit", self.limit)
                     allowed = reply.headers.get("X-RateLimit-Remaining", "")
                     if allowed.isdigit():
                         self.left = min(self.left, int(allowed))
@@ -82,6 +85,7 @@ class Api:
                     sys.exit(f"unexpected reply from the FTC's API for {day}: top level {list(body)}")
             except urllib.error.HTTPError as error:
                 if error.code == 429:
+                    self.left = 0
                     raise OutOfRequests from None
                 if error.code < 500 or attempt == 3:
                     detail = re.sub(r"\s+", " ", error.read(300).decode(errors="replace"))
@@ -236,6 +240,13 @@ def main():
         path = args.cache / f"{day}.json"
         if day not in loaded and path.exists():
             loaded[day] = Counter(json.loads(path.read_text())["counts"])
+
+    # What this run cost, and how much of each day was usable (many complaints have no number).
+    print(f"{api.used} requests made, {api.left} left for now; the key's hourly limit is {api.limit}.")
+    for day in sorted(loaded, reverse=True)[:10]:
+        read = json.loads((args.cache / f"{day}.json").read_text())["read"]
+        print(f"{day}: {read:,} complaints read, {sum(loaded[day].values()):,} usable")
+    print()
 
     complaints = {day: counts for day, counts in loaded.items() if counts}
     if not complaints:
