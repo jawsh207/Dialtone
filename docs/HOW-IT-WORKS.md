@@ -203,10 +203,10 @@ Dialtone has three home screen widgets (long-press the home screen â€º Widgets â
   message to open it in the Voicemail tab (expanded and marked as heard); tap the header to open
   the tab. Shrunk to one row, it shows just how many are new and the newest caller.
 - **Speed dial:** one person. When you place it, Dialtone asks who (and which number, if they
-  have more than one); tap it to call them. On Android 12 and later, long-press it and choose
+  have more than one); tap it to call them. Long-press it and choose
   reconfigure to pick someone else.
 
-On Android 15 and later, the widget picker shows each widget filled in with made-up people and
+The widget picker shows each widget filled in with made-up people and
 messages, so you can see what it looks like before placing it (`widget/WidgetPreviews.kt`).
 Dialtone sends these previews when a new version first starts.
 

@@ -1,6 +1,6 @@
 # Dialtone
 
-An Android phone app built with Jetpack Compose and **Material 3 Expressive**, styled after the
+A phone app for Android 16 and up, built with Jetpack Compose and **Material 3 Expressive**, styled after the
 modern Pixel dialer: dynamic color, shape-morphing buttons, expressive avatar shapes, grouped
 "segmented" lists, wavy progress, and expressive motion throughout.
 
@@ -43,8 +43,8 @@ Working on the code? See [CONTRIBUTING.md](CONTRIBUTING.md) for how changes are 
 - **Widgets** — **Favorites** (a resizable grid of your favorites; tap to call), **Voicemail**
   (your inbox as a scrolling list with transcripts; tap a message to open it) and
   **Speed dial** (one contact, picked when you place it; tap to call). They refresh a few
-  seconds after contacts, calls or voicemail change, and show sample previews in the widget picker
-  on Android 15+.
+  seconds after contacts, calls or voicemail change, and show sample previews in the widget
+  picker.
 - **App shortcuts** — long-press the icon for Keypad, Voicemail and your three most-called
   favorites (tap to call).
 - **Call screening** — labels suspected spam, and can silence or send to voicemail suspected spam,
@@ -66,7 +66,7 @@ notes, push `release-notes/vX.Y.Z.md` to `main` instead (or before running it); 
 release on GitHub with a new `vX.Y.Z` tag works too. Version codes are minutes since Nov 2023,
 so every build, test or release, installs as an update over the previous one.
 
-1. Install the APK on a **real phone with a SIM** (Android 10+). Emulators can't place real calls.
+1. Install the APK on a **real phone with a SIM** (Android 16+). Emulators can't place real calls.
 2. Open Dialtone, tap **Set as default** and pick it. Grant the permissions it asks for.
 
 To go back, change *Settings → Apps → Default apps → Phone app*.
@@ -143,7 +143,7 @@ the phone, with no spam list and nothing looked up online.
 
 - **Detect suspected spam** (on by default) labels a call "Suspected spam" on the incoming call
   screen, its notification and the call log when the network reports that the caller's number
-  failed verification (STIR/SHAKEN). Needs Android 11+ and a carrier that passes the result to the phone;
+  failed verification (STIR/SHAKEN). Needs a carrier that passes the result to the phone;
   many don't always, and passing verification doesn't mean a call is wanted.
 - **Numbers that resemble yours** (off by default) also suspects callers sharing your area code and
   next three digits, a common trick with faked numbers. US/Canada-style numbers only, and only if
@@ -173,8 +173,8 @@ chosen as the system's voice input) and the text it returns is saved with the me
 Dialtone bundles no speech engine.
 
 - Carrier transcripts always win: they're never replaced, with the switch on or off.
-- Works with recognizers that accept recordings (`RecognizerIntent.EXTRA_AUDIO_SOURCE`,
-  Android 13+). [Distillery](https://github.com/jawsh207/Distillery) does, on the phone. The
+- Works with recognizers that accept recordings (`RecognizerIntent.EXTRA_AUDIO_SOURCE`).
+  [Distillery](https://github.com/jawsh207/Distillery) does, on the phone. The
   audio is passed as 16 kHz mono 16-bit PCM, the format the API documents.
 - Dialtone asks for the whole recording to be transcribed (a segmented session that ends with
   the audio, plus minimum-length and long-silence hints for engines that ignore that), in the
@@ -221,7 +221,7 @@ app/src/main/res/xml/vvm_config.xml   per-carrier visual voicemail settings (AOS
 
 ## Look
 
-Dialtone uses the same theme as the Contacts app: wallpaper (dynamic) colour on Android 12+,
+Dialtone uses the same theme as the Contacts app: wallpaper (dynamic) colour,
 Google Sans Flex for all text, `surfaceContainerLow` pages, `surfaceBright` cards, a
 `surfaceContainerHighest` search bar and Material 3's 64dp `ShortNavigationBar`.
 

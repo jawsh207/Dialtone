@@ -34,8 +34,7 @@ import app.dialtone.phone.util.initialOf
  * loading, and the intents they open.
  *
  * Widgets are drawn by the launcher from RemoteViews (built here with Glance), so they can't use
- * the app's Compose shapes. Photos are cut into circles as bitmaps here instead, which also works
- * on Android 10–11, where widget views can't round their corners.
+ * the app's Compose shapes. Photos are cut into circles as bitmaps here instead.
  */
 object WidgetUi {
 

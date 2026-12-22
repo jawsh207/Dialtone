@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "app.dialtone.phone"
-        minSdk = 29 // RoleManager.ROLE_DIALER
+        minSdk = 36 // Android 16 and up
         targetSdk = 36
         // CI passes the run number / tag so every build installs over the previous one.
         versionCode = System.getenv("DIALTONE_VERSION_CODE")?.toIntOrNull() ?: 1
