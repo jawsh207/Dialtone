@@ -14,10 +14,9 @@ import kotlinx.coroutines.launch
  * What the launcher's widget picker shows for Dialtone's widgets: each widget drawn with made-up
  * people and messages, so you can see what you'd get before placing it.
  *
- * These "generated previews" exist on Android 15 and later. Android has no callback asking for
- * them, so Dialtone sends them itself, once per installed version, from app start. Android
- * limits how often an app may do that (about twice an hour); if it says no, the next start tries
- * again. On older Android the picker shows the app icon instead.
+ * Android has no callback asking for these "generated previews", so Dialtone sends them itself,
+ * once per installed version, from app start. Android limits how often an app may do that (about
+ * twice an hour); if it says no, the next start tries again.
  *
  * The sample names are invented on purpose: real contacts would end up in the picker, which
  * other people see over your shoulder.
