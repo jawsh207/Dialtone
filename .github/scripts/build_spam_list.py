@@ -76,7 +76,10 @@ class Api:
                         self.left = min(self.left, int(allowed))
                     body = json.load(reply)
                 try:
-                    return int(body["meta"]["records-total"]), [item["attributes"] for item in body["data"]]
+                    meta = body["meta"]
+                    # Documented as "records-total", but the API sends "record-total".
+                    total = meta["record-total"] if "record-total" in meta else meta["records-total"]
+                    return int(total), [item["attributes"] for item in body["data"]]
                 except (KeyError, TypeError):
                     fields = list(body["data"][0].get("attributes", {})) if body.get("data") else "no records"
                     sys.exit(f"unexpected reply from the FTC's API for {day}: meta {body.get('meta')}, "
