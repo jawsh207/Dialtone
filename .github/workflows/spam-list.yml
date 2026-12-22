@@ -46,8 +46,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: ftc-data
-          key: ftc-api-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ftc-api-
+          key: ftc-days-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ftc-days-
 
       - name: Build list
         id: list
@@ -71,7 +71,7 @@ jobs:
         if: always()
         with:
           path: ftc-data
-          key: ftc-api-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ftc-days-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-artifact@v4
         if: steps.list.outputs.ready == 'true'
