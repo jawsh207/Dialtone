@@ -1,30 +1,36 @@
 #!/usr/bin/env python3
 """Builds a list of phone numbers that many people recently reported as unwanted callers.
 
-The source is the Federal Trade Commission's public "Do Not Call" complaint data: one CSV per
-weekday, https://www.ftc.gov/policy-notices/open-government/data-sets/do-not-call-data
+The source is the Federal Trade Commission's public "Do Not Call" complaint data, through its API:
+https://www.ftc.gov/developer/api/v0/endpoints/do-not-call-dnc-reported-calls-data-api
+(The same data comes as daily files, but the FTC's website refuses downloads from GitHub.)
+It needs a free key from https://api.data.gov/signup/ in the FTC_API_KEY environment variable.
 
 Complaints aren't verified and scammers fake other people's numbers, so a number is listed only
 if it was reported several times, on more than one day, and recently. Only the numbers are
 published, never anything about the people who complained.
 
-Downloaded files are kept in a cache folder, so each run only asks the FTC for new ones. If
-something looks wrong (too few files, stale data, an odd list size) the script fails, so the
-last good list stays published. Uses only Python's standard library.
+The API gives 50 complaints per request and limits requests per hour, so a run loads as many days
+as it may, newest first, and keeps each day's count per number in a cache folder. The first runs
+are partial: until MIN_LOADED days are in, no list is written. If something looks wrong (stale
+data, an odd list size) the script fails. Either way the last good list stays published. Uses only
+Python's standard library.
 """
 import argparse
-import csv
 import datetime as dt
+import json
+import os
 import pathlib
 import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import Counter
 from zoneinfo import ZoneInfo
 
-URL = "https://www.ftc.gov/sites/default/files/DNC_Complaint_Numbers_{}.csv"
+API = "https://api.ftc.gov/v0/dnc-complaints"
 AGENT = "Dialtone-spam-list (+https://github.com/jawsh207/Dialtone)"
 
 WINDOW_DAYS = 90    # complaints older than this are ignored
@@ -32,47 +38,75 @@ RECENT_DAYS = 30    # a number must have been reported at least once this recent
 MIN_COMPLAINTS = 5  # see the cutoff table in the run's summary before changing
 MIN_DAYS = 2        # on this many different days, so one burst isn't enough
 
+PAGE = 50           # the API's maximum
+MAX_REQUESTS = 900  # per run; a key normally allows 1,000 an hour
+SETTLED_DAYS = 7    # the FTC can still add complaints to days newer than this
+MIN_LOADED = 60     # days needed before a list is worth publishing
+
 # Outside these limits something has probably gone wrong with the data.
-MIN_FILES = 20
 MAX_STALE_DAYS = 7
 LIST_SIZE = (100, 200_000)
 
 CUTOFFS = (2, 3, 5, 10, 20)
 
 
-def weekdays(today):
-    """Weekdays in the window, oldest first. The FTC publishes no weekend files."""
-    days = (today - dt.timedelta(days=n) for n in range(WINDOW_DAYS, -1, -1))
-    return [d for d in days if d.weekday() < 5]
+class OutOfRequests(Exception):
+    """This run has used its share of requests; the next run carries on."""
 
 
-def download(day, folder):
-    """Fetches one day's file unless cached. False if the FTC has none (holiday, or not out yet)."""
-    path = folder / f"{day}.csv"
-    if path.exists():
-        return True
-    for attempt in range(3):
-        try:
-            request = urllib.request.Request(URL.format(day), headers={"User-Agent": AGENT})
-            with urllib.request.urlopen(request, timeout=60) as reply:
-                data = reply.read()
-            break
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
-                return False
-            # A refusal (such as 403) is the FTC's answer: stop rather than keep asking.
-            if error.code < 500 or attempt == 2:
-                server = error.headers.get("Server", "unknown server")
-                sys.exit(f"the FTC's site answered {error.code} {error.reason} for the {day} file ({server})")
-        except (urllib.error.URLError, TimeoutError):
-            if attempt == 2:
-                raise
-        time.sleep(10 * (attempt + 1))
-    if data.lstrip()[:1] == b"<":
-        raise ValueError(f"{day}: got a web page instead of a CSV")
-    path.write_bytes(data)
-    time.sleep(1)  # go easy on the FTC's site when filling an empty cache
-    return True
+class Api:
+    def __init__(self, key, budget=MAX_REQUESTS):
+        self.key, self.left = key, budget
+
+    def page(self, day, offset):
+        """One page of the complaints made on a day: (total that day, the page's complaints)."""
+        query = urllib.parse.urlencode({
+            "created_date": f'"{day}"', "items_per_page": PAGE, "offset": offset, "sort_order": "ASC",
+        })
+        # The key goes in a header, not the address, so it can't show up in an error or a log.
+        headers = {"X-Api-Key": self.key, "User-Agent": AGENT, "Accept": "application/json"}
+        for attempt in range(4):
+            if self.left <= 0:
+                raise OutOfRequests
+            self.left -= 1
+            try:
+                with urllib.request.urlopen(urllib.request.Request(f"{API}?{query}", headers=headers), timeout=60) as reply:
+                    allowed = reply.headers.get("X-RateLimit-Remaining", "")
+                    if allowed.isdigit():
+                        self.left = min(self.left, int(allowed))
+                    body = json.load(reply)
+                return int(body["meta"]["records-total"]), [item["attributes"] for item in body["data"]]
+            except urllib.error.HTTPError as error:
+                if error.code == 429:
+                    raise OutOfRequests from None
+                if error.code < 500 or attempt == 3:
+                    detail = re.sub(r"\s+", " ", error.read(300).decode(errors="replace"))
+                    sys.exit(f"the FTC's API answered {error.code} {error.reason} for {day}: {detail}")
+            except (urllib.error.URLError, TimeoutError):
+                if attempt == 3:
+                    raise
+            time.sleep(5 * (attempt + 1))
+
+
+def load_day(api, day, today, folder):
+    """Brings one day's cached counts up to date, and returns them."""
+    path = folder / f"{day}.json"
+    saved = json.loads(path.read_text()) if path.exists() else None
+    if saved and saved["settled"]:
+        return Counter(saved["counts"])
+    total, complaints = api.page(day, 0)
+    settled = (today - day).days > SETTLED_DAYS
+    if saved and saved["total"] == total:
+        counts = Counter(saved["counts"])
+    else:
+        # Don't start a day this run can't finish.
+        if (total - 1) // PAGE > api.left:
+            raise OutOfRequests
+        for offset in range(PAGE, total, PAGE):
+            complaints += api.page(day, offset)[1]
+        counts = Counter(read_numbers(complaints))
+    path.write_text(json.dumps({"total": total, "settled": settled, "counts": counts}))
+    return counts
 
 
 def normalize(number):
@@ -86,15 +120,12 @@ def normalize(number):
     return digits
 
 
-def read_numbers(lines):
-    """The valid numbers in one CSV, one per complaint. Exact repeats of a row count once."""
-    rows = csv.reader(lines)
-    header = [name.strip().lower().replace("_", " ") for name in next(rows, [])]
-    column = next((i for i, name in enumerate(header) if "phone" in name), None)
-    if column is None:
-        raise ValueError(f"no phone number column in {header}")
-    unique = {tuple(row) for row in rows if len(row) > column}
-    return [n for n in (normalize(row[column]) for row in unique) if n]
+def read_numbers(complaints):
+    """The valid numbers, one per complaint. Exact repeats of a complaint count once."""
+    unique = {json.dumps(complaint, sort_keys=True): complaint for complaint in complaints}
+    # A missing field means the API changed: better to fail than to publish an empty list.
+    numbers = (normalize(complaint["company-phone-number"]) for complaint in unique.values())
+    return [number for number in numbers if number]
 
 
 def tally(complaints, today):
@@ -174,27 +205,38 @@ def main():
     today = dt.datetime.now(ZoneInfo("America/New_York")).date()
     never = read_never(args.never)
     args.cache.mkdir(parents=True, exist_ok=True)
-    wanted = weekdays(today)
-    for old in args.cache.glob("*.csv"):
-        if old.stem not in {str(d) for d in wanted}:
-            old.unlink()
+    key = os.environ.get("FTC_API_KEY", "").strip()
+    if not key:
+        sys.exit("no API key: add FTC_API_KEY under Settings > Secrets and variables > Actions")
 
-    complaints = {}
-    for day in reversed(wanted):  # newest first, so a failure says whether current files work
-        if download(day, args.cache):
-            text = (args.cache / f"{day}.csv").read_text(encoding="utf-8-sig", errors="replace")
-            complaints[day] = Counter(read_numbers(text.splitlines()))
-    if len(complaints) < MIN_FILES:
-        sys.exit(f"only {len(complaints)} daily files found; expected at least {MIN_FILES}")
+    window = [today - dt.timedelta(days=n) for n in range(1, WINDOW_DAYS + 1)]  # newest first
+    for old in args.cache.glob("*.json"):
+        if old.stem not in {str(day) for day in window}:
+            old.unlink()
+    api, loaded = Api(key), {}
+    for day in window:
+        try:
+            loaded[day] = load_day(api, day, today, args.cache)
+        except OutOfRequests:
+            break
+    # Days further back that earlier runs finished still count.
+    for day in window:
+        path = args.cache / f"{day}.json"
+        if day not in loaded and path.exists():
+            loaded[day] = Counter(json.loads(path.read_text())["counts"])
+
+    complaints = {day: counts for day, counts in loaded.items() if counts}
+    if not complaints:
+        sys.exit(f"no complaints in the {len(loaded)} days loaded")
     newest = max(complaints)
     if (today - newest).days > MAX_STALE_DAYS:
-        sys.exit(f"newest file is from {newest}; the FTC may have stopped or moved the data")
+        sys.exit(f"newest complaints are from {newest}; the FTC may have stopped or moved the data")
 
     numbers = select(tally(complaints, today), today, never=never)
     summary = "\n".join([
         "## Spam list", "",
         f"{len(numbers):,} numbers, from {sum(sum(c.values()) for c in complaints.values()):,} "
-        f"complaints in {len(complaints)} daily files ({min(complaints)} to {newest}).", "",
+        f"complaints made {min(complaints)} to {newest}. {len(loaded)} of {WINDOW_DAYS} days loaded.", "",
         cutoff_table(complaints, today, never), "",
         f"Every cutoff also needs reports on {MIN_DAYS} or more days, one in the last {RECENT_DAYS} days.",
     ])
@@ -202,6 +244,9 @@ def main():
     if args.summary:
         with args.summary.open("a") as file:
             file.write(summary + "\n")
+    if len(loaded) < MIN_LOADED:
+        print(f"Still loading: a list is published once {MIN_LOADED} days are in.")
+        return
     if not LIST_SIZE[0] <= len(numbers) <= LIST_SIZE[1]:
         sys.exit(f"{len(numbers)} numbers is outside the expected range {LIST_SIZE}")
     args.out.write_text(render(numbers, newest))

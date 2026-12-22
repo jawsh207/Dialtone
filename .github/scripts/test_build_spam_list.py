@@ -3,6 +3,7 @@
 Run with: python3 -m unittest discover .github/scripts
 """
 import datetime as dt
+import json
 import pathlib
 import tempfile
 import unittest
@@ -25,21 +26,46 @@ class SpamListTest(unittest.TestCase):
         for bad in ("", None, "0000000000", "1234567890", "9115550100", "2121550100", "442079460000", "55501"):
             self.assertIsNone(b.normalize(bad), bad)
 
-    def test_read_numbers_finds_the_column_and_drops_repeats(self):
-        lines = [
-            "Company_Phone_Number,Created_Date,Subject",
-            "2125550100,2026-12-01 10:00:00,Medical",
-            "2125550100,2026-12-01 10:00:00,Medical",
-            "2125550100,2026-12-01 11:00:00,Medical",
-            ",2026-12-01 11:00:00,Medical",
-        ]
-        self.assertEqual(b.read_numbers(lines), [A, A])
+    def test_read_numbers_drops_repeats(self):
+        first = {"company-phone-number": A, "created-date": "2026-12-01 10:00:00"}
+        later = {"company-phone-number": A, "created-date": "2026-12-01 11:00:00"}
+        blank = {"company-phone-number": "", "created-date": "2026-12-01 11:00:00"}
+        self.assertEqual(b.read_numbers([first, dict(first), later, blank]), [A, A])
 
-    def test_unknown_format_fails(self):
-        with self.assertRaises(ValueError):
-            b.read_numbers(["a,b", "1,2"])
-        with self.assertRaises(ValueError):
-            b.read_numbers([])
+    def test_changed_format_fails(self):
+        with self.assertRaises(KeyError):
+            b.read_numbers([{"phone": A}])
+
+    def test_loads_whole_days_and_reuses_them(self):
+        class FakeApi:
+            def __init__(self, total, left):
+                self.total, self.left, self.asked = total, left, []
+
+            def page(self, day, offset):
+                self.asked.append(offset)
+                self.left -= 1
+                size = min(b.PAGE, self.total - offset)
+                return self.total, [{"company-phone-number": A, "id": offset + i} for i in range(size)]
+
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            # Too few requests left to finish the day: nothing is saved.
+            with self.assertRaises(b.OutOfRequests):
+                b.load_day(FakeApi(120, 2), ago(20), TODAY, folder)
+            self.assertEqual(list(folder.iterdir()), [])
+            api = FakeApi(120, 3)
+            self.assertEqual(b.load_day(api, ago(20), TODAY, folder), {A: 120})
+            self.assertEqual(api.asked, [0, 50, 100])
+            # Settled days aren't asked about again; recent ones only reload if they grew.
+            api = FakeApi(999, 9)
+            self.assertEqual(b.load_day(api, ago(20), TODAY, folder), {A: 120})
+            self.assertEqual(api.asked, [])
+            b.load_day(FakeApi(60, 9), ago(2), TODAY, folder)
+            api = FakeApi(60, 9)
+            b.load_day(api, ago(2), TODAY, folder)
+            self.assertEqual(api.asked, [0])
+            self.assertEqual(b.load_day(FakeApi(70, 9), ago(2), TODAY, folder), {A: 70})
+            self.assertEqual(json.loads((folder / f"{ago(2)}.json").read_text())["total"], 70)
 
     def listed(self, complaints, **options):
         return b.select(b.tally(complaints, TODAY), TODAY, **options)
@@ -74,10 +100,6 @@ class SpamListTest(unittest.TestCase):
         lines = b.render({B, A}, ago(1)).splitlines()
         self.assertEqual(lines[:3], ["# dialtone-spam-list 1", "# data-through: 2026-12-20", "# count: 2"])
         self.assertEqual([x for x in lines if not x.startswith("#")], [A, B])
-
-    def test_weekdays_only(self):
-        self.assertTrue(all(d.weekday() < 5 for d in b.weekdays(TODAY)))
-        self.assertEqual(b.weekdays(TODAY)[-1], TODAY)
 
 
 if __name__ == "__main__":
