@@ -31,6 +31,7 @@ due), and `DialtoneApplication.kt` gets everything ready for that before anythin
 | **Contacts** list (from Home), with Favorites and the A–Z strip | `ui/contacts/ContactsScreen.kt` |
 | **Settings**, and its Change voicemail PIN dialog | `ui/settings/SettingsScreen.kt`, `ui/settings/ChangePinDialog.kt` |
 | The screen during a call | `incall/InCallScreen.kt` |
+| The one-time offer to turn on full-screen incoming calls | `ui/onboarding/FullScreenCallsDialog.kt` |
 | Colours, font and shapes | `ui/theme/Theme.kt` |
 | **Home screen widgets**: Favorites, Voicemail, Speed dial | `widget/FavoritesWidget.kt`, `widget/VoicemailWidget.kt`, `widget/SpeedDialWidget.kt` |
 | Widget previews in the launcher's widget picker | `widget/WidgetPreviews.kt` |
@@ -60,6 +61,10 @@ by itself.
 - **Incoming calls** ring through a full-screen notification that shows over the lock screen
   (`telecom/CallNotifications.kt`). Answer opens the in-call screen; Decline and Hang up are
   handled without opening the app (`telecom/CallActionReceiver.kt`).
+- **If Android has full-screen calls turned off** for Dialtone, a call on a locked phone only shows
+  as a notification. An app can't turn this on by itself, so after setup Dialtone checks and, if
+  it's off, offers once to open the right Android page (`telecom/FullScreenCalls.kt`). Settings ›
+  Calls shows a **Full-screen incoming calls** row for as long as it's off.
 - **Reply with message:** on an incoming call you can decline and text back one of your
   quick responses (`telecom/QuickResponses.kt`). Android sends the text through your default
   messaging app, so Dialtone needs no texting permission for it.
@@ -231,6 +236,7 @@ Settings (`ui/settings/SettingsScreen.kt`) gathers:
   numbers you've marked Not spam.
 - **Send to voicemail:** the list, and ways to add to it.
 - **Calls:** links to Android's blocked numbers and calling accounts, and your quick responses.
+  If Android has full-screen incoming calls turned off, a row to turn them on.
 - **Troubleshooting:** the voicemail log, which records what the voicemail engine,
   transcription and call screening did. It stays on your phone, has passwords removed, and is
   the first thing to look at if voicemail stops working.

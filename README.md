@@ -68,6 +68,9 @@ so every build, test or release, installs as an update over the previous one.
 
 1. Install the APK on a **real phone with a SIM** (Android 16+). Emulators can't place real calls.
 2. Open Dialtone, tap **Set as default** and pick it. Grant the permissions it asks for.
+3. If Android has full-screen notifications off for Dialtone, it then offers to open that setting;
+   turn it on so calls fill the screen while the phone is locked. Apps can't turn it on themselves.
+   While it's off, *Settings → Calls → Full-screen incoming calls* in Dialtone opens the same page.
 
 To go back, change *Settings → Apps → Default apps → Phone app*.
 

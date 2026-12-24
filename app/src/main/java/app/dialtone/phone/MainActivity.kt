@@ -15,7 +15,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.dialtone.phone.telecom.Dialer
+import app.dialtone.phone.telecom.FullScreenCalls
 import app.dialtone.phone.ui.DialerApp
+import app.dialtone.phone.ui.onboarding.FullScreenCallsDialog
 import app.dialtone.phone.ui.onboarding.SetDefaultScreen
 import app.dialtone.phone.ui.theme.ContactsMatchTheme
 import app.dialtone.phone.util.hasPermission
@@ -26,7 +28,8 @@ import app.dialtone.phone.widget.Widgets
 
 /**
  * Dialtone's only full screen: the tabs (Home, Keypad, Voicemail) and Settings, or the "set as
- * default" screen until Dialtone is the phone app.
+ * default" screen until Dialtone is the phone app. Once the permission prompts are answered, it
+ * offers to turn on full-screen incoming calls if Android has them off ([FullScreenCalls]).
  *
  * Everything that opens Dialtone arrives here as an intent: the launcher, tel: links and DIAL
  * (Keypad), notifications (call log or Voicemail tab), Android's call settings links (Settings),
@@ -40,11 +43,14 @@ class MainActivity : ComponentActivity() {
     private var openVoicemailId by mutableStateOf<Long?>(null)
     private var openCallLog by mutableStateOf(false)
     private var openSettings by mutableStateOf(false)
+    private var offerFullScreenCalls by mutableStateOf(false)
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             // Phone-state access lets the voicemail engine see the SIMs; kick off setup now.
             if (isDefault) DialtoneVoicemail.syncNow(this)
+            // Only now, so the offer doesn't sit underneath Android's permission prompts.
+            offerFullScreenCalls = isDefault && FullScreenCalls.shouldOffer(this)
         }
 
     private val roleLauncher =
@@ -84,6 +90,15 @@ class MainActivity : ComponentActivity() {
                         openSettings = openSettings,
                         onOpenSettingsConsumed = { openSettings = false },
                     )
+                    if (offerFullScreenCalls) {
+                        FullScreenCallsDialog(
+                            onOpenSettings = {
+                                answerFullScreenOffer()
+                                FullScreenCalls.openSettings(this@MainActivity)
+                            },
+                            onDismiss = ::answerFullScreenOffer,
+                        )
+                    }
                 } else {
                     SetDefaultScreen(onRequest = ::requestDialerRole)
                 }
@@ -94,6 +109,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isDefault = Dialer.isDefaultDialer(this)
+        // It may have been switched on in Android's settings while the offer was up.
+        if (offerFullScreenCalls && FullScreenCalls.allowed(this)) offerFullScreenCalls = false
         // Catches up widgets and favorite shortcuts (e.g. after permissions were just granted).
         // In the foreground, Android doesn't rate-limit shortcut updates.
         if (isDefault) Widgets.refreshAllAsync(this)
@@ -137,6 +154,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun answerFullScreenOffer() {
+        offerFullScreenCalls = false
+        FullScreenCalls.markOffered(this)
+    }
+
+    /** Asks for any missing permissions, then (now, or once they're answered) full-screen calls. */
     private fun requestRuntimePermissions() {
         val wanted = buildList {
             add(Manifest.permission.CALL_PHONE)
@@ -146,6 +169,10 @@ class MainActivity : ComponentActivity() {
             add(Manifest.permission.SEND_SMS) // visual voicemail setup texts
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filterNot { hasPermission(it) }
-        if (wanted.isNotEmpty()) permissionLauncher.launch(wanted.toTypedArray())
+        if (wanted.isNotEmpty()) {
+            permissionLauncher.launch(wanted.toTypedArray())
+        } else {
+            offerFullScreenCalls = FullScreenCalls.shouldOffer(this)
+        }
     }
 }

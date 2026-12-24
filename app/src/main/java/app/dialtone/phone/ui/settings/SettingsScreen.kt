@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -86,6 +87,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.dialtone.phone.data.Contact
 import app.dialtone.phone.data.TranscriptionUi
 import app.dialtone.phone.data.VvmAccount
@@ -95,6 +97,7 @@ import app.dialtone.phone.screening.NotSpam
 import app.dialtone.phone.screening.ScreeningAction
 import app.dialtone.phone.screening.ScreeningSettings
 import app.dialtone.phone.screening.SendToVoicemail
+import app.dialtone.phone.telecom.FullScreenCalls
 import app.dialtone.phone.telecom.QuickResponses
 import app.dialtone.phone.ui.components.ContactPickerSheet
 import app.dialtone.phone.ui.components.SectionHeader
@@ -136,6 +139,13 @@ fun SettingsScreen(
     var viewingLog by rememberSaveable { mutableStateOf(false) }
     var choosingFor by rememberSaveable { mutableStateOf<ScreeningChoice?>(null) }
     var changingPinFor by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Checked again on every return, so the row goes away after it's switched on in Android's settings.
+    var fullScreenCalls by remember { mutableStateOf(FullScreenCalls.allowed(context)) }
+    LifecycleResumeEffect(Unit) {
+        fullScreenCalls = FullScreenCalls.allowed(context)
+        onPauseOrDispose { }
+    }
 
     fun open(intent: Intent?) {
         if (intent == null) return
@@ -352,23 +362,35 @@ fun SettingsScreen(
 
             // ---- Calls
             item(key = "calls-header") { SectionHeader("Calls") }
+            // Only a problem to fix, so there's no row when Android already allows it.
+            val fixRows = if (fullScreenCalls) 0 else 1
+            val callRows = fixRows + 3
+            if (!fullScreenCalls) {
+                item(key = "calls-full-screen") {
+                    SettingsRow(
+                        Icons.Outlined.Fullscreen, "Full-screen incoming calls", segmentShape(0, callRows),
+                        summary = "Off in Android's settings, so calls on a locked phone only show as a notification. Tap to turn on",
+                        onClick = { FullScreenCalls.openSettings(context) },
+                    )
+                }
+            }
             item(key = "calls-blocked") {
                 SettingsRow(
-                    Icons.Outlined.Block, "Blocked numbers", segmentShape(0, 3),
+                    Icons.Outlined.Block, "Blocked numbers", segmentShape(fixRows + 0, callRows),
                     summary = "Calls and texts from these numbers are rejected",
                     onClick = { open(runCatching { telecom?.createManageBlockedNumbersIntent() }.getOrNull()) },
                 )
             }
             item(key = "calls-accounts") {
                 SettingsRow(
-                    Icons.Outlined.SimCard, "Calling accounts", segmentShape(1, 3),
+                    Icons.Outlined.SimCard, "Calling accounts", segmentShape(fixRows + 1, callRows),
                     summary = "SIMs, call forwarding, call waiting and caller ID",
                     onClick = { open(Intent(TelecomManager.ACTION_CHANGE_PHONE_ACCOUNTS)) },
                 )
             }
             item(key = "calls-responses") {
                 SettingsRow(
-                    Icons.Outlined.ChatBubbleOutline, "Quick responses", segmentShape(2, 3),
+                    Icons.Outlined.ChatBubbleOutline, "Quick responses", segmentShape(fixRows + 2, callRows),
                     summary = "Texts you can send when declining a call",
                     onClick = { editingResponses = true },
                 )
