@@ -15,7 +15,13 @@ replaced with small local equivalents; Google cloud transcription, archiving and
 config-override screen removed; a public-API IPv4 check replaces a platform-only call; an
 on-device diagnostics log was added.
 
-This product depends on Apache James Mime4j (Apache License 2.0).
+This product includes Apache James Mime4j (Apache License 2.0), whose own notice reads:
+
+    Apache JAMES Mime4j
+    Copyright 2004-2021 The Apache Software Foundation
+
+    This product includes software developed at
+    The Apache Software Foundation (http://www.apache.org/).
 
 Notification icons (app/src/main/res/drawable/ic_stat_*.xml) are Material Icons
 (https://github.com/google/material-design-icons), Copyright Google LLC,

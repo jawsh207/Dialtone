@@ -267,3 +267,6 @@ Dialtone is licensed under the [Apache License 2.0](LICENSE). Copyright 2026 jaw
 Code in `app/src/main/java/app/dialtone/phone/vvm/` and `res/xml/vvm_config.xml` comes from the
 Android Open Source Project Dialer (via GrapheneOS) under the Apache License 2.0; original
 copyright headers are kept and modified files are marked. See `NOTICE`.
+
+The app carries these texts too, in `app/src/main/assets/licenses/`. When `LICENSE` or `NOTICE`
+changes, copy it there as `LICENSE.txt` or `NOTICE.txt`.

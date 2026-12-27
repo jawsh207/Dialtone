@@ -1,0 +1,34 @@
+Dialtone
+Copyright 2026 jawsh207
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software from the Android Open Source Project
+(packages/apps/Dialer, java/com/android/voicemail and java/com/android/dialer/common),
+as distributed by GrapheneOS: https://github.com/GrapheneOS/platform_packages_apps_Dialer
+Copyright (C) The Android Open Source Project.
+Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
+
+Modifications for Dialtone: package renamed to app.dialtone.phone.vvm; Dialer-internal dependencies
+(Dagger components, executors, analytics, feature flags, Volley, AutoValue, Guava, commons-io)
+replaced with small local equivalents; Google cloud transcription, archiving and the developer
+config-override screen removed; a public-API IPv4 check replaces a platform-only call; an
+on-device diagnostics log was added.
+
+This product includes Apache James Mime4j (Apache License 2.0), whose own notice reads:
+
+    Apache JAMES Mime4j
+    Copyright 2004-2021 The Apache Software Foundation
+
+    This product includes software developed at
+    The Apache Software Foundation (http://www.apache.org/).
+
+Notification icons (app/src/main/res/drawable/ic_stat_*.xml) are Material Icons
+(https://github.com/google/material-design-icons), Copyright Google LLC,
+Licensed under the Apache License, Version 2.0.
+
+Google Sans Flex (app/src/main/res/font/google_sans_flex.ttf)
+Copyright 2015 The Google Sans Flex Authors (https://github.com/googlefonts/googlesans-flex)
+Licensed under the SIL Open Font License, Version 1.1. The full license ships inside the app
+at assets/licenses/google_sans_flex-OFL.txt and is in this repository at
+app/src/main/assets/licenses/google_sans_flex-OFL.txt.
