@@ -7,9 +7,9 @@ import android.provider.BlockedNumberContract.BlockedNumbers
 
 /**
  * Android's own block list: calls (and texts) from these numbers are rejected by the system
- * before any app sees them. It's the list Settings › Blocked numbers opens; the default phone
- * app is allowed to read and change it. Unlike "Send to voicemail", blocked callers don't
- * reach voicemail either.
+ * before any app sees them. It's the list Settings › Specific numbers › Blocked numbers opens;
+ * the default phone app is allowed to read and change it. Unlike "Send to voicemail", blocked
+ * callers don't reach voicemail either.
  *
  * Every call here is a cross-process lookup, so callers run them off the main thread.
  */

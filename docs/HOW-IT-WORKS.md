@@ -86,8 +86,8 @@ The Home tab shows Android's call log (`data/CallLogRepository.kt`), with back-t
 from the same person grouped into one row. Long-press a call to send that number to voicemail,
 block it, copy it, add it to your contacts, or delete it from the call log (a grouped row
 deletes all its calls). Blocking uses Android's own block list (`screening/Blocking.kt`), the
-same one as Settings › Blocked numbers: blocked callers are rejected outright and don't reach
-voicemail. Favorites are added with the **+ Add** button and removed by long-pressing them.
+same one as Settings › Specific numbers › Blocked numbers: blocked callers are rejected outright
+and don't reach voicemail. Favorites are added with the **+ Add** button and removed by long-pressing them.
 
 ## Call screening and suspected spam
 
@@ -234,8 +234,9 @@ Settings (`ui/settings/SettingsScreen.kt`) gathers:
 - **Transcription:** the Transcribe voicemail switch, and a link to choose your voice input.
 - **Call screening:** what to do with suspected spam, unknown callers and hidden numbers, and the
   numbers you've marked Not spam.
-- **Send to voicemail:** the list, and ways to add to it.
-- **Calls:** links to Android's blocked numbers and calling accounts, and your quick responses.
+- **Specific numbers:** the Send to voicemail list and ways to add to it, and a link to Android's
+  blocked numbers. The first kind can still leave a voicemail; blocked callers can't.
+- **Calls:** a link to Android's calling accounts, and your quick responses.
   If Android has full-screen incoming calls turned off, a row to turn them on.
 - **Troubleshooting:** the voicemail log, which records what the voicemail engine,
   transcription and call screening did. It stays on your phone, has passwords removed, and is
