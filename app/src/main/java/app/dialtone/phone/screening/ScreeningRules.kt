@@ -7,10 +7,10 @@ package app.dialtone.phone.screening
  */
 
 /** What to do with a call, mildest first: when two rules apply, the stricter one wins. */
-enum class ScreeningAction(val label: String) {
-    Ring("Ring"),
-    Silence("Show without ringing"),
-    Voicemail("Send to voicemail"),
+enum class ScreeningAction(val label: String, /** Fits a third of a row in Settings. */ val shortLabel: String) {
+    Ring("Ring", "Ring"),
+    Silence("Show without ringing", "Silent"),
+    Voicemail("Send to voicemail", "Voicemail"),
 }
 
 /** Why a call was labelled "Suspected spam". [id] is what's saved, so don't change it. */

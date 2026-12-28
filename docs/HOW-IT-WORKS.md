@@ -104,8 +104,14 @@ Settings › Call screening (saved by `screening/CallScreening.kt`) using a shor
 - **Unknown callers:** people not in your contacts whom you've never called.
 - **Hidden numbers:** callers who withhold their number.
 
-For each kind you choose: ring as normal, show the call without ringing, or send it to voicemail.
-To begin with everything rings, and suspected spam is only labelled.
+For each kind you choose with the buttons on its row: **Ring** as normal, **Silent** (show the call
+without ringing), or **Voicemail**. To begin with everything rings, and suspected spam is only
+labelled.
+
+Some phones have switches of their own that block unknown callers. Android rejects those calls
+whatever you choose in Dialtone, and the caller can't leave a voicemail, so leave them off if you
+want Dialtone's choices to apply. Dialtone can't see or change them, but **Android's blocking
+options** opens their page.
 
 Your contacts, numbers you've called and emergency numbers are never screened
 (`screening/KnownCallers.kt`), so a scammer faking a contact's number isn't caught. If you call
@@ -232,10 +238,10 @@ Settings (`ui/settings/SettingsScreen.kt`) gathers:
 - **Visual voicemail:** turn it on or off for each SIM, see how full the carrier mailbox is
   (when the carrier reports it), change your voicemail PIN, and check for new messages.
 - **Transcription:** the Transcribe voicemail switch, and a link to choose your voice input.
-- **Call screening:** what to do with suspected spam, unknown callers and hidden numbers, and the
-  numbers you've marked Not spam.
-- **Specific numbers:** the Send to voicemail list and ways to add to it, and a link to Android's
-  blocked numbers. The first kind can still leave a voicemail; blocked callers can't.
+- **Call screening:** what to do with suspected spam, unknown callers and hidden numbers, a
+  link to Android's own blocking options, and the numbers you've marked Not spam.
+- **Specific numbers:** the Send to voicemail list and ways to add to it, and the blocked numbers
+  (`ui/settings/BlockedNumbersSheet.kt`), which are Android's own list. The first kind can still leave a voicemail; blocked callers can't.
 - **Calls:** a link to Android's calling accounts, and your quick responses.
   If Android has full-screen incoming calls turned off, a row to turn them on.
 - **Troubleshooting:** the voicemail log, which records what the voicemail engine,

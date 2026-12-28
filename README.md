@@ -152,11 +152,13 @@ the phone, with no spam list and nothing looked up online.
   next three digits, a common trick with faked numbers. US/Canada-style numbers only, and only if
   Android knows your own number.
 - **Suspected spam calls**, **Unknown callers** and **Hidden numbers** can each ring (the default),
-  show without ringing, or go to voicemail. If a suspected caller is also unknown, the stricter
+  show without ringing (**Silent**), or go to voicemail, picked with the buttons on each row. If a suspected caller is also unknown, the stricter
   choice wins.
 - **Never screened:** contacts, numbers you've called, emergency numbers, and numbers marked
   **Not spam** (long-press a labelled call; the list is in Settings). All screening except the
   Send to voicemail list also pauses for two days after you call an emergency number, in case they call back.
+- **Android's blocking options** opens Android's own page. Some phones can block unknown callers
+  there; that overrides Dialtone's choices, and those callers can't leave a voicemail.
 - If Dialtone can't check a caller (say, without the Contacts permission), the call rings.
 
 ### Send to voicemail
@@ -169,8 +171,8 @@ Dialtone, as the default phone app, screens each incoming call (`CallScreeningSe
 rejects listed numbers as if Decline were tapped, so the carrier forwards them to voicemail. The
 call still shows in the call log, without a missed-call notification.
 
-**Blocked numbers**, in the same settings section, is different: it opens Android's own block list,
-whose calls and texts are rejected, and the caller can't leave a voicemail.
+**Blocked numbers**, in the same settings section, is different: it shows and changes Android's own
+block list. Calls and texts from those numbers are rejected, and the caller can't leave a voicemail.
 
 ### Voicemail transcription
 
