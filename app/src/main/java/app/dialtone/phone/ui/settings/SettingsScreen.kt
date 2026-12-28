@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -61,7 +59,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -73,7 +73,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,10 +83,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -92,7 +96,9 @@ import app.dialtone.phone.data.Contact
 import app.dialtone.phone.data.TranscriptionUi
 import app.dialtone.phone.data.VvmAccount
 import app.dialtone.phone.data.VvmHealth
+import app.dialtone.phone.screening.Blocking
 import app.dialtone.phone.screening.CallScreening
+import app.dialtone.phone.screening.KnownCallers
 import app.dialtone.phone.screening.NotSpam
 import app.dialtone.phone.screening.ScreeningAction
 import app.dialtone.phone.screening.ScreeningSettings
@@ -106,6 +112,7 @@ import app.dialtone.phone.ui.voicemail.VoicemailActions
 import app.dialtone.phone.util.formatNumber
 import app.dialtone.phone.util.numberKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -137,13 +144,29 @@ fun SettingsScreen(
     var pickingContact by rememberSaveable { mutableStateOf(false) }
     var editingResponses by rememberSaveable { mutableStateOf(false) }
     var viewingLog by rememberSaveable { mutableStateOf(false) }
-    var choosingFor by rememberSaveable { mutableStateOf<ScreeningChoice?>(null) }
+    var viewingBlocked by rememberSaveable { mutableStateOf(false) }
+    var blockingNumber by rememberSaveable { mutableStateOf(false) }
     var changingPinFor by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Android's block list, read again after each change here and on every return, since Android's
+    // page and other apps can change it too. Null until read, or if Android won't share it.
+    val scope = rememberCoroutineScope()
+    var blockedVersion by remember { mutableIntStateOf(0) }
+    val blocked by produceState<List<String>?>(null, blockedVersion) {
+        value = withContext(Dispatchers.IO) { Blocking.numbers(context) }
+    }
+    fun changeBlocked(change: () -> Unit) {
+        scope.launch {
+            withContext(Dispatchers.IO) { change() }
+            blockedVersion++
+        }
+    }
 
     // Checked again on every return, so the row goes away after it's switched on in Android's settings.
     var fullScreenCalls by remember { mutableStateOf(FullScreenCalls.allowed(context)) }
     LifecycleResumeEffect(Unit) {
         fullScreenCalls = FullScreenCalls.allowed(context)
+        blockedVersion++
         onPauseOrDispose { }
     }
 
@@ -153,6 +176,8 @@ fun SettingsScreen(
             runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
     }
+
+    fun openAndroidBlocking() = open(runCatching { telecom?.createManageBlockedNumbersIntent() }.getOrNull())
 
     // A Surface (not just a background) so text and icons get the theme's on-background colour.
     Surface(color = scheme.background, contentColor = scheme.onBackground, modifier = Modifier.fillMaxSize()) {
@@ -266,7 +291,7 @@ fun SettingsScreen(
             // ---- Call screening
             item(key = "cs-header") { SectionHeader("Call screening") }
             val trusted = notSpam.orEmpty()
-            val screeningRows = 5 + trusted.size
+            val screeningRows = 6 + trusted.size
             item(key = "cs-detect") {
                 val toggle = { on: Boolean -> CallScreening.change(context) { it.copy(detectSpam = on) } }
                 SettingsRow(
@@ -294,27 +319,48 @@ fun SettingsScreen(
             item(key = "cs-spam") {
                 SettingsRow(
                     Icons.Outlined.Report, "Suspected spam calls", segmentShape(2, screeningRows),
-                    summary = if (screening.detectSpam) screening.spamAction.label else "Detection is off",
-                    onClick = if (screening.detectSpam) ({ choosingFor = ScreeningChoice.Spam }) else null,
+                    summary = if (screening.detectSpam) "Always labelled, whichever you choose" else "Detection is off",
+                    below = {
+                        ScreeningActionButtons(screening.spamAction, enabled = screening.detectSpam) { action ->
+                            CallScreening.change(context) { it.copy(spamAction = action) }
+                        }
+                    },
                 )
             }
             item(key = "cs-unknown") {
                 SettingsRow(
                     Icons.Outlined.PersonOff, "Unknown callers", segmentShape(3, screeningRows),
-                    summary = screening.unknownAction.label,
-                    onClick = { choosingFor = ScreeningChoice.Unknown },
+                    summary = "Not in your contacts, and you've never called them. Can include doctors, deliveries and schools",
+                    below = {
+                        ScreeningActionButtons(screening.unknownAction) { action ->
+                            CallScreening.change(context) { it.copy(unknownAction = action) }
+                        }
+                    },
                 )
             }
             item(key = "cs-hidden") {
                 SettingsRow(
                     Icons.Outlined.VisibilityOff, "Hidden numbers", segmentShape(4, screeningRows),
-                    summary = screening.hiddenAction.label,
-                    onClick = { choosingFor = ScreeningChoice.Hidden },
+                    summary = "Callers who withhold their number. Some hospitals and offices do",
+                    below = {
+                        ScreeningActionButtons(screening.hiddenAction) { action ->
+                            CallScreening.change(context) { it.copy(hiddenAction = action) }
+                        }
+                    },
+                )
+            }
+            item(key = "cs-android") {
+                // Android rejects these calls itself, whatever is chosen above, and doesn't let
+                // apps see which of its switches are on. So the page stays within reach.
+                SettingsRow(
+                    Icons.Outlined.Block, "Android's blocking options", segmentShape(5, screeningRows),
+                    summary = "Some phones can also block unknown callers there. That overrides the choices above, and those callers can't leave a voicemail",
+                    onClick = { openAndroidBlocking() },
                 )
             }
             itemsIndexed(trusted, key = { _, n -> "cs-ok-$n" }) { i, number ->
                 SettingsRow(
-                    Icons.Outlined.VerifiedUser, formatNumber(number), segmentShape(5 + i, screeningRows),
+                    Icons.Outlined.VerifiedUser, formatNumber(number), segmentShape(6 + i, screeningRows),
                     summary = "Not spam: always rings",
                     trailing = {
                         IconButton(onClick = { NotSpam.remove(context, number) }) {
@@ -325,7 +371,7 @@ fun SettingsScreen(
             }
 
             // ---- Specific numbers
-            // Dialtone's own list and Android's block list sit together because they're easily
+            // Dialtone's own list and Android's block list (shown in BlockedNumbersSheet) sit together because they're easily
             // confused: each summary says whether the caller can still leave a voicemail.
             item(key = "stv-header") { SectionHeader("Specific numbers") }
             val list = numbers.orEmpty()
@@ -364,8 +410,9 @@ fun SettingsScreen(
             item(key = "numbers-blocked") {
                 SettingsRow(
                     Icons.Outlined.Block, "Blocked numbers", segmentShape(numberRows - 1, numberRows),
-                    summary = "Calls and texts are rejected, and the caller can't leave a voicemail",
-                    onClick = { open(runCatching { telecom?.createManageBlockedNumbersIntent() }.getOrNull()) },
+                    summary = (blocked?.size?.takeIf { it > 0 }?.let { "$it blocked. " } ?: "") +
+                        "Calls and texts are rejected, and the caller can't leave a voicemail",
+                    onClick = { if (blocked != null) viewingBlocked = true else openAndroidBlocking() },
                 )
             }
 
@@ -442,8 +489,28 @@ fun SettingsScreen(
     }
 
     }
-    choosingFor?.let { ScreeningActionDialog(it, screening, onDismiss = { choosingFor = null }) }
-    if (typingNumber) AddNumberDialog(onDismiss = { typingNumber = false })
+    if (typingNumber) {
+        AddNumberDialog("Send to voicemail", "Add", onAdd = { SendToVoicemail.add(context, it) }, onDismiss = { typingNumber = false })
+    }
+    if (viewingBlocked) {
+        BlockedNumbersSheet(
+            numbers = blocked.orEmpty(),
+            contactIndex = contactIndex,
+            onAdd = { blockingNumber = true },
+            onUnblock = { number -> changeBlocked { Blocking.unblock(context, number) } },
+            onDismiss = { viewingBlocked = false },
+        )
+    }
+    if (blockingNumber) {
+        AddNumberDialog(
+            title = "Block a number",
+            confirm = "Block",
+            // Android's own page refuses emergency numbers too.
+            error = { if (KnownCallers.isEmergency(context, it)) "Emergency numbers can't be blocked" else null },
+            onAdd = { number -> changeBlocked { Blocking.block(context, number) } },
+            onDismiss = { blockingNumber = false },
+        )
+    }
     if (pickingContact) {
         val keys = numbers.orEmpty().map(::numberKey).toSet()
         val contacts = remember(contactIndex, keys) {
@@ -471,7 +538,7 @@ fun SettingsScreen(
     }
 }
 
-/** A settings row in a grouped card, as in the Contacts app: icon, title, summary, trailing. */
+/** A settings row in a grouped card, as in the Contacts app: icon, title, summary, trailing, and full-width controls [below]. */
 @Composable
 private fun SettingsRow(
     icon: ImageVector,
@@ -480,21 +547,28 @@ private fun SettingsRow(
     summary: String? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val content: @Composable () -> Unit = {
-        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = scheme.onSurfaceVariant)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                if (summary != null) {
-                    Text(summary, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = scheme.onSurfaceVariant)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.bodyLarge)
+                    if (summary != null) {
+                        Text(summary, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                    }
+                }
+                if (trailing != null) {
+                    Spacer(Modifier.width(8.dp))
+                    trailing()
                 }
             }
-            if (trailing != null) {
-                Spacer(Modifier.width(8.dp))
-                trailing()
+            if (below != null) {
+                Spacer(Modifier.height(8.dp))
+                below()
             }
         }
     }
@@ -506,56 +580,27 @@ private fun SettingsRow(
     }
 }
 
-/** The kinds of call whose handling can be chosen in the Call screening section. */
-private enum class ScreeningChoice(val title: String, val note: String) {
-    Spam("Suspected spam calls", "Suspected spam is always labelled, whichever you choose."),
-    Unknown("Unknown callers", "People not in your contacts whom you've never called. This can include doctors, deliveries and schools."),
-    Hidden("Hidden numbers", "Callers who withhold their number. Some hospitals and offices do."),
-}
-
-/** Ring, show without ringing, or send to voicemail, for one kind of call. Saves on tap. */
+/**
+ * Ring, show without ringing, or send to voicemail, for one kind of call. All three are on the
+ * row itself, so it's plain that voicemail is a choice without opening anything.
+ */
 @Composable
-private fun ScreeningActionDialog(choice: ScreeningChoice, settings: ScreeningSettings, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val selected = when (choice) {
-        ScreeningChoice.Spam -> settings.spamAction
-        ScreeningChoice.Unknown -> settings.unknownAction
-        ScreeningChoice.Hidden -> settings.hiddenAction
-    }
-    fun choose(action: ScreeningAction) {
-        CallScreening.change(context) {
-            when (choice) {
-                ScreeningChoice.Spam -> it.copy(spamAction = action)
-                ScreeningChoice.Unknown -> it.copy(unknownAction = action)
-                ScreeningChoice.Hidden -> it.copy(hiddenAction = action)
-            }
+private fun ScreeningActionButtons(selected: ScreeningAction, enabled: Boolean = true, onChoose: (ScreeningAction) -> Unit) {
+    val choices = ScreeningAction.entries
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        choices.forEachIndexed { i, action ->
+            SegmentedButton(
+                selected = action == selected,
+                onClick = { onChoose(action) },
+                enabled = enabled,
+                shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                // No tick: "Voicemail" needs the room, and the fill already shows the choice.
+                icon = {},
+                // Screen readers get the full wording.
+                modifier = Modifier.semantics { contentDescription = action.label },
+            ) { Text(action.shortLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        onDismiss()
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(choice.title) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                Text(choice.note, modifier = Modifier.padding(bottom = 12.dp))
-                ScreeningAction.entries.forEach { action ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(selected = action == selected, role = Role.RadioButton, onClick = { choose(action) }),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // The whole row is the button, so the circle itself takes no taps.
-                        RadioButton(selected = action == selected, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(action.label, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 /** " · 4 of 20 messages in mailbox", from the carrier's last report; empty when it gave none. */
@@ -574,30 +619,39 @@ private fun protocolName(protocol: String?): String = when (protocol) {
     else -> protocol.removePrefix("vvm_type_")
 }
 
+/** Types in one number for a list. [error] says why a number can't be added, or null if it can. */
 @Composable
-private fun AddNumberDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
+private fun AddNumberDialog(
+    title: String,
+    confirm: String,
+    onAdd: (String) -> Unit,
+    onDismiss: () -> Unit,
+    error: (String) -> String? = { null },
+) {
     var entry by rememberSaveable { mutableStateOf("") }
+    val problem = remember(entry) { if (entry.isBlank()) null else error(entry) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Send to voicemail") },
+        title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = entry,
                 onValueChange = { v -> entry = v.filter { it.isDigit() || it in "+()- " } },
                 label = { Text("Phone number") },
+                isError = problem != null,
+                supportingText = problem?.let { { Text(it) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             )
         },
         confirmButton = {
             TextButton(
-                enabled = numberKey(entry).length >= 3,
+                enabled = numberKey(entry).length >= 3 && problem == null,
                 onClick = {
-                    SendToVoicemail.add(context, entry)
+                    onAdd(entry.trim())
                     onDismiss()
                 },
-            ) { Text("Add") }
+            ) { Text(confirm) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
