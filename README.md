@@ -163,10 +163,14 @@ the phone, with no spam list and nothing looked up online.
 
 Numbers on the **Send to voicemail** list skip ringing and go straight to voicemail. Add them
 from a contact (Contacts list › expand › Send to voicemail), by long-pressing a call in the call
-log, or in Voicemail settings (type a number or pick a contact), where the list is managed too.
+log, or in **Settings › Specific numbers** (type a number or pick a contact), where the list is
+managed too.
 Dialtone, as the default phone app, screens each incoming call (`CallScreeningService`) and
 rejects listed numbers as if Decline were tapped, so the carrier forwards them to voicemail. The
 call still shows in the call log, without a missed-call notification.
+
+**Blocked numbers**, in the same settings section, is different: it opens Android's own block list,
+whose calls and texts are rejected, and the caller can't leave a voicemail.
 
 ### Voicemail transcription
 

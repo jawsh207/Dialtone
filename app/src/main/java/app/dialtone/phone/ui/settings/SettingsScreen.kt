@@ -324,17 +324,19 @@ fun SettingsScreen(
                 )
             }
 
-            // ---- Send to voicemail
-            item(key = "stv-header") { SectionHeader("Send to voicemail") }
+            // ---- Specific numbers
+            // Dialtone's own list and Android's block list sit together because they're easily
+            // confused: each summary says whether the caller can still leave a voicemail.
+            item(key = "stv-header") { SectionHeader("Specific numbers") }
             val list = numbers.orEmpty()
-            val stvRows = list.size + 2
+            val numberRows = list.size + 3
             itemsIndexed(list, key = { _, n -> "stv-$n" }) { i, number ->
                 val name = contactIndex[numberKey(number)]?.name
                 SettingsRow(
                     icon = Icons.AutoMirrored.Outlined.PhoneForwarded,
                     title = name ?: formatNumber(number),
-                    summary = if (name != null) formatNumber(number) else null,
-                    shape = segmentShape(i, stvRows),
+                    summary = if (name != null) "${formatNumber(number)} · Goes to voicemail" else "Goes to voicemail",
+                    shape = segmentShape(i, numberRows),
                     trailing = {
                         IconButton(onClick = { SendToVoicemail.remove(context, number) }) {
                             Icon(Icons.Rounded.Close, "Stop sending ${name ?: number} to voicemail", tint = scheme.onSurfaceVariant)
@@ -345,18 +347,25 @@ fun SettingsScreen(
             item(key = "stv-add") {
                 SettingsRow(
                     icon = Icons.Rounded.Add,
-                    title = "Add number",
-                    summary = if (list.isEmpty()) "Calls from numbers on this list don't ring; they go straight to voicemail" else null,
-                    shape = segmentShape(stvRows - 2, stvRows),
+                    title = "Send a number to voicemail",
+                    summary = "Calls don't ring, but the caller can leave a voicemail",
+                    shape = segmentShape(numberRows - 3, numberRows),
                     onClick = { typingNumber = true },
                 )
             }
             item(key = "stv-contacts") {
                 SettingsRow(
                     icon = Icons.Outlined.PersonAdd,
-                    title = "Add from contacts",
-                    shape = segmentShape(stvRows - 1, stvRows),
+                    title = "Send a contact to voicemail",
+                    shape = segmentShape(numberRows - 2, numberRows),
                     onClick = { pickingContact = true },
+                )
+            }
+            item(key = "numbers-blocked") {
+                SettingsRow(
+                    Icons.Outlined.Block, "Blocked numbers", segmentShape(numberRows - 1, numberRows),
+                    summary = "Calls and texts are rejected, and the caller can't leave a voicemail",
+                    onClick = { open(runCatching { telecom?.createManageBlockedNumbersIntent() }.getOrNull()) },
                 )
             }
 
@@ -364,7 +373,7 @@ fun SettingsScreen(
             item(key = "calls-header") { SectionHeader("Calls") }
             // Only a problem to fix, so there's no row when Android already allows it.
             val fixRows = if (fullScreenCalls) 0 else 1
-            val callRows = fixRows + 3
+            val callRows = fixRows + 2
             if (!fullScreenCalls) {
                 item(key = "calls-full-screen") {
                     SettingsRow(
@@ -374,23 +383,16 @@ fun SettingsScreen(
                     )
                 }
             }
-            item(key = "calls-blocked") {
-                SettingsRow(
-                    Icons.Outlined.Block, "Blocked numbers", segmentShape(fixRows + 0, callRows),
-                    summary = "Calls and texts from these numbers are rejected",
-                    onClick = { open(runCatching { telecom?.createManageBlockedNumbersIntent() }.getOrNull()) },
-                )
-            }
             item(key = "calls-accounts") {
                 SettingsRow(
-                    Icons.Outlined.SimCard, "Calling accounts", segmentShape(fixRows + 1, callRows),
+                    Icons.Outlined.SimCard, "Calling accounts", segmentShape(fixRows + 0, callRows),
                     summary = "SIMs, call forwarding, call waiting and caller ID",
                     onClick = { open(Intent(TelecomManager.ACTION_CHANGE_PHONE_ACCOUNTS)) },
                 )
             }
             item(key = "calls-responses") {
                 SettingsRow(
-                    Icons.Outlined.ChatBubbleOutline, "Quick responses", segmentShape(fixRows + 2, callRows),
+                    Icons.Outlined.ChatBubbleOutline, "Quick responses", segmentShape(fixRows + 1, callRows),
                     summary = "Texts you can send when declining a call",
                     onClick = { editingResponses = true },
                 )
